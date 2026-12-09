@@ -6,6 +6,7 @@ import { savedFromCsv } from '../lib/csv.js';
 import { SPEEDS, nextSpeed, speedLabel, createAutoPauseState, noteSeek, autoPauseStep } from '../lib/playback.js';
 import { pickVoice } from '../lib/speech.js';
 import { EVERY, nextKind, makeQuestion, availableKinds, isRight, shuffle } from '../lib/quiz.js';
+import { bump, streak, lastDays, accuracy } from '../lib/stats.js';
 import { dueItems, dueCount, schedule, previewIntervals, intervalLabel, nextDue, GRADES } from '../lib/review.js';
 import { platform, isDemo, MODE } from './platform.js';
 import { createPackStore } from './packs.js';
@@ -89,7 +90,8 @@ const S = {
   lineKey: null,
   settings: { theme: 'light', pinyin: false, english: 'blurred', lang: null, overlay: false, trackKey: null, otherSites: false },
   saved: [],
-  known: {}, // lang id -> [words marked as known]
+  known: {}, // lang id -> { headword: [spellings] } of words marked as known
+  stats: null, // daily activity (lib/stats.js), for the Progress tab
   // language
   lang: null, // registry entry for the current line's language
   engine: null, // loaded engine for S.lang
@@ -99,7 +101,8 @@ const S = {
 
 // ================================================================ storage
 async function loadStorage() {
-  const got = await platform.storageGet(['settings', 'saved', 'syncStatus', 'known', 'quiz', 'epQuizAt']);
+  const got = await platform.storageGet(['settings', 'saved', 'syncStatus', 'known', 'quiz', 'epQuizAt', 'stats']);
+  S.stats = got.stats || null;
   S.epQuizAt = got.epQuizAt || 0;
   if (got.quiz) { S.quiz = got.quiz.live || null; S.quizScore = got.quiz.score || null; }
   S.known = got.known && typeof got.known === 'object' ? got.known : {};
@@ -125,6 +128,8 @@ platform.onStorageChanged((changes) => {
     }
   }
   if (changes.epQuizAt) S.epQuizAt = changes.epQuizAt.newValue || 0;
+  if (changes.stats) S.stats = changes.stats.newValue || null;
+  if (changes.stats || changes.saved || changes.known) renderProgress();
   if (changes.quiz) {
     const v = changes.quiz.newValue || {};
     S.quiz = v.live || null;
@@ -590,8 +595,11 @@ function render() {
   $('hdrMain').hidden = !connected;
   $('viewWatch').hidden = !connected || S.tab !== 'lines';
   $('viewSaved').hidden = !connected || S.tab !== 'saved';
+  $('viewProgress').hidden = !connected || S.tab !== 'progress';
   $('tabLines').setAttribute('aria-selected', String(S.tab === 'lines'));
   $('tabSaved').setAttribute('aria-selected', String(S.tab === 'saved'));
+  $('tabProgress').setAttribute('aria-selected', String(S.tab === 'progress'));
+  if (S.tab === 'progress') renderProgress();
   if (OVERLAY) $('app').hidden = !connected;
   if (!connected) { reportSize(); return; }
   renderHeader();
@@ -1392,7 +1400,10 @@ function answerQuiz(value) {
   if (!quizHere() || S.quiz.phase !== 'asking' || value == null) return;
   const right = isRight(S.quiz.q, value);
   const sc = S.quizScore || { movie: S.quiz.movie, right: 0, total: 0 };
-  setQuiz({ ...S.quiz, phase: 'answered', answer: value, right }, { movie: S.quiz.movie, right: sc.right + (right ? 1 : 0), total: sc.total + 1 });
+  recordStat({ quizTotal: 1, quizRight: right ? 1 : 0 });
+  const added = !right && S.quiz.kind === 'gap'
+    && addMissedWord(S.quiz.i, segmentsFor({ text: S.cues[S.quiz.i].text, start: S.cues[S.quiz.i].start, end: S.cues[S.quiz.i].end, index: S.quiz.i })[S.quiz.q.gap]);
+  setQuiz({ ...S.quiz, phase: 'answered', answer: value, right, added }, { movie: S.quiz.movie, right: sc.right + (right ? 1 : 0), total: sc.total + 1 });
 }
 function continueQuiz() {
   setQuiz(null);
@@ -1454,6 +1465,7 @@ function renderQuiz() {
       res.append(el('strong', kind === 'gap' ? 'quiz-word' : null, q.answer));
     }
     parts.push(res);
+    if (S.quiz.added) parts.push(el('div', 'quiz-hint', 'Added to Review (Saved tab).'));
     const cont = el('button', 'quiz-continue', 'Continue');
     cont.append(el('kbd', null, 'Space'));
     cont.addEventListener('click', continueQuiz);
@@ -1558,6 +1570,7 @@ function renderEp(animate) {
   if (answered) {
     if (S.ep.lastRight) res.textContent = 'Right!';
     else res.replaceChildren('Not quite. It was ', el('strong', item.kind === 'gap' ? 'quiz-word' : null, item.q.answer));
+    if (S.ep.added) res.append(el('div', 'quiz-hint', 'Added to Review (Saved tab).'));
   }
   $('epNext').hidden = !answered;
   $('epNext').firstChild.textContent = S.ep.n + 1 < S.ep.items.length ? 'Next ' : 'See your score ';
@@ -1569,6 +1582,8 @@ function answerEp(value) {
   S.ep.answer = value;
   S.ep.lastRight = isRight(item.q, value);
   if (S.ep.lastRight) S.ep.right++;
+  recordStat({ quizTotal: 1, quizRight: S.ep.lastRight ? 1 : 0 });
+  S.ep.added = !S.ep.lastRight && item.kind === 'gap' && addMissedWord(item.i, segsOfText(S.cues[item.i].text)[item.q.gap]);
   renderEp();
 }
 function nextEp() {
@@ -1604,11 +1619,19 @@ function stepEpClip() {
 }
 
 // ---------------------------------------------------------------- known words
+// Known words are stored per language as { headword: [spellings] } (older data: a flat list).
+function knownEntries(lang) {
+  const v = S.known[lang];
+  if (Array.isArray(v)) return Object.fromEntries(v.map((f) => [f, [f]]));
+  return v && typeof v === 'object' ? v : {};
+}
 function knownSet() {
   const lang = S.lang ? S.lang.id : 'zh';
-  if (!knownCache || knownCache.lang !== lang) knownCache = { lang, set: new Set(S.known[lang] || []) };
+  if (!knownCache || knownCache.lang !== lang) knownCache = { lang, set: new Set(Object.values(knownEntries(lang)).flat()) };
   return knownCache.set;
 }
+/** Number of known words across all languages. */
+function knownCount() { return Object.keys(S.known || {}).reduce((n, lang) => n + Object.keys(knownEntries(lang)).length, 0); }
 function savedSet() {
   const lang = S.lang ? S.lang.id : 'zh';
   if (!savedCache || savedCache.saved !== S.saved || savedCache.lang !== lang) {
@@ -1642,10 +1665,11 @@ function toggleKnown() {
   if (!S.sel) return;
   const lang = S.lang ? S.lang.id : 'zh';
   const forms = selKnownForms();
-  const set = new Set(S.known[lang] || []);
-  if (forms.some((f) => set.has(f))) forms.forEach((f) => set.delete(f));
-  else forms.forEach((f) => set.add(f));
-  S.known = { ...S.known, [lang]: [...set] };
+  const entries = { ...knownEntries(lang) };
+  const hit = Object.keys(entries).filter((h) => entries[h].some((f) => forms.includes(f)));
+  if (hit.length) hit.forEach((h) => delete entries[h]);
+  else { entries[forms[0]] = forms; recordStat({ known: 1 }); }
+  S.known = { ...S.known, [lang]: entries };
   knownCache = null;
   platform.storageSet({ known: S.known });
   renderKnownBtn();
@@ -1659,6 +1683,24 @@ function renderSaveBtn() {
   $('saveBtn').setAttribute('aria-label', pressed ? 'Saved. Click to remove' : 'Save');
 }
 
+function savedItem({ word, seg, info, sentence, english, cueStart }) {
+  const first = info?.blocks[0];
+  const label = S.episode || S.title;
+  return {
+    word,
+    surface: seg.text,
+    lang: S.lang ? S.lang.id : 'zh',
+    category: info?.category || 'Other',
+    pinyin: info ? info.reading || '' : '',
+    defs: first ? first.defs.slice(0, 3) : [],
+    sentence,
+    english: english || '',
+    where: label ? `${label} · ${formatTime(cueStart)}` : formatTime(cueStart),
+    movieId: S.movieId || '',
+    savedAt: Date.now(),
+  };
+}
+
 function toggleSave() {
   if (!S.sel) return;
   const { sentence, english, cueStart } = S.sel;
@@ -1668,22 +1710,8 @@ function toggleSave() {
   if (isSaved(text, sentence)) {
     saved = S.saved.filter((s) => savedKey(s.word, s.sentence) !== k);
   } else {
-    const info = S.sel.card;
-    const first = info?.blocks[0];
-    const label = S.episode || S.title;
-    saved = [{
-      word: text,
-      surface: S.sel.seg.text,
-      lang: S.lang ? S.lang.id : 'zh',
-      category: info?.category || 'Other',
-      pinyin: info ? info.reading || '' : '',
-      defs: first ? first.defs.slice(0, 3) : [],
-      sentence,
-      english: english || '',
-      where: label ? `${label} · ${formatTime(cueStart)}` : formatTime(cueStart),
-      movieId: S.movieId || '',
-      savedAt: Date.now(),
-    }, ...S.saved];
+    saved = [savedItem({ word: text, seg: S.sel.seg, info: S.sel.card, sentence, english, cueStart }), ...S.saved];
+    recordStat({ saved: 1 });
   }
   S.saved = saved;
   platform.storageSet({ saved });
@@ -1691,6 +1719,103 @@ function toggleSave() {
   applyWordMarks();
   renderSavedCount();
   renderSaved();
+}
+
+/**
+ * A fill-the-gap word answered wrong goes to Review: saved with its sentence, or, if it's
+ * already saved, made due now. Returns true when something changed.
+ */
+function addMissedWord(cueIdx, seg) {
+  const c = S.cues[cueIdx];
+  if (!c || !seg || !S.engine) return false;
+  const info = S.engine.card(c.text, seg);
+  const word = info.headword || seg.text;
+  const k = savedKey(word, c.text);
+  const now = Date.now();
+  if (S.saved.some((x) => savedKey(x.word, x.sentence) === k)) {
+    S.saved = S.saved.map((x) => (savedKey(x.word, x.sentence) === k ? { ...x, due: now, updatedAt: now } : x));
+  } else {
+    const item = savedItem({ word, seg, info, sentence: c.text, english: overlappingText(S.enCues, c.start, c.end), cueStart: c.start });
+    S.saved = [{ ...item, fromQuiz: true }, ...S.saved];
+    recordStat({ saved: 1 });
+  }
+  platform.storageSet({ saved: S.saved });
+  renderSavedCount();
+  renderSaved();
+  applyWordMarks();
+  return true;
+}
+
+// ---------------------------------------------------------------- activity log (Progress tab)
+let statsQueue = Promise.resolve();
+function recordStat(counts) {
+  statsQueue = statsQueue
+    .then(async () => {
+      const { stats } = await platform.storageGet(['stats']);
+      await platform.storageSet({ stats: bump(stats, counts) });
+    })
+    .catch(() => {});
+}
+
+// ---------------------------------------------------------------- progress tab
+const DAY_FMT = { weekday: 'short', day: 'numeric', month: 'short' };
+function renderProgress() {
+  if (OVERLAY || S.tab !== 'progress') return;
+  const st = S.stats;
+  const n = streak(st);
+  $('pStreak').textContent = String(n);
+  $('pStreakLabel').textContent = n === 1 ? 'day in a row' : 'days in a row';
+  const acc = accuracy(st, 7);
+  $('pAcc').textContent = acc.pct == null ? '–' : `${acc.pct}%`;
+  $('pAccLabel').textContent = acc.total ? `quiz, last 7 days (${acc.right} of ${acc.total})` : 'quiz accuracy: no answers yet';
+  $('pKnown').textContent = String(knownCount());
+  $('pSaved').textContent = String(S.saved.length);
+  $('pDue').textContent = String(dueCount(S.saved));
+  $('pLearned').textContent = String(S.saved.filter((it) => (it.interval || 0) >= 21).length);
+  // 14-day activity: one bar per day, the busiest day labelled, a tooltip per bar.
+  const days = lastDays(st, 14);
+  const max = Math.max(1, ...days.map((d) => d.activity));
+  const peak = days.reduce((b, d, i) => (d.activity > days[b].activity ? i : b), 0);
+  const chart = $('pChart');
+  chart.replaceChildren(...days.map((d, i) => {
+    const col = el('div', 'chart-col');
+    col.tabIndex = 0;
+    const label = d.date.toLocaleDateString('en', DAY_FMT);
+    const detail = d.activity || d.saved || d.known
+      ? [d.reviews ? `${d.reviews} reviews` : '', d.quizTotal ? `${d.quizTotal} quiz (${d.quizRight || 0} right)` : '', d.saved ? `${d.saved} saved` : '', d.known ? `${d.known} known` : ''].filter(Boolean).join(', ')
+      : 'nothing yet';
+    col.setAttribute('aria-label', `${label}: ${detail}`);
+    col.dataset.tip = `${label}|${detail}`;
+    const bar = el('div', 'chart-bar');
+    bar.style.height = d.activity ? `${Math.max(4, Math.round((d.activity / max) * 100))}%` : '0';
+    col.append(bar);
+    if (i === peak && d.activity) {
+      const v = el('span', 'chart-val', String(d.activity));
+      v.style.bottom = bar.style.height;
+      col.append(v);
+    }
+    return col;
+  }));
+  $('pAxisFrom').textContent = days[0].date.toLocaleDateString('en', { day: 'numeric', month: 'short' });
+  $('pTable').replaceChildren(...[...days].reverse().map((d) => {
+    const tr = el('tr');
+    tr.append(el('td', null, d.date.toLocaleDateString('en', DAY_FMT)), el('td', null, String(d.reviews || 0)),
+      el('td', null, d.quizTotal ? `${d.quizRight || 0}/${d.quizTotal}` : '0'), el('td', null, String(d.saved || 0)), el('td', null, String(d.known || 0)));
+    return tr;
+  }));
+}
+function showChartTip(col) {
+  const tip = $('pTip');
+  if (!col || !col.dataset.tip) { tip.hidden = true; return; }
+  const [day, detail] = col.dataset.tip.split('|');
+  tip.replaceChildren(el('strong', null, day), document.createElement('br'), detail);
+  const card = col.closest('.chart-card').getBoundingClientRect();
+  const r = col.getBoundingClientRect();
+  tip.hidden = false;
+  const half = tip.offsetWidth / 2;
+  const x = Math.min(Math.max(r.left + r.width / 2 - card.left, half + 4), card.width - half - 4); // keep inside the card
+  tip.style.left = `${x}px`;
+  tip.style.top = `${r.top - card.top + 14}px`;
 }
 
 function renderSavedCount() {
@@ -1860,6 +1985,7 @@ function gradeReview(grade) {
   const it = reviewItem();
   if (!it || !S.review.shown) return;
   const next = schedule(it, grade);
+  recordStat({ reviews: 1 });
   const k = itemKeyOf(it);
   S.saved = S.saved.map((x) => (itemKeyOf(x) === k ? next : x));
   platform.storageSet({ saved: S.saved });
@@ -1995,6 +2121,9 @@ function togglePinyin() {
 // ================================================================ events
 $('tabLines').addEventListener('click', () => { S.tab = 'lines'; render(); renderTranscriptCurrent(true); });
 $('tabSaved').addEventListener('click', () => { S.tab = 'saved'; render(); renderReview(); });
+$('tabProgress').addEventListener('click', () => { S.tab = 'progress'; render(); });
+for (const ev of ['pointerover', 'focusin']) $('pChart').addEventListener(ev, (e) => showChartTip(e.target.closest && e.target.closest('.chart-col')));
+for (const ev of ['pointerleave', 'focusout']) $('pChart').addEventListener(ev, () => showChartTip(null));
 $('reviewBtn').addEventListener('click', startReview);
 $('reviewClose').addEventListener('click', stopReview);
 $('reviewBack').addEventListener('click', stopReview);

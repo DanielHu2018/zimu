@@ -31,6 +31,7 @@
     <div class="tabs" role="tablist">
       <button class="tab" role="tab" id="tabLines" aria-selected="true" aria-controls="viewWatch">Lines</button>
       <button class="tab" role="tab" id="tabSaved" aria-selected="false" aria-controls="viewSaved">Saved 0</button>
+      <button class="tab" role="tab" id="tabProgress" aria-selected="false" aria-controls="viewProgress">Progress</button>
     </div>
   </header>
 
@@ -163,6 +164,41 @@
       </div>
       <div class="rows" id="rows"></div>
     </section>
+  </div>
+
+  <!-- ===== Progress ===== -->
+  <div class="view" id="viewProgress" role="tabpanel" aria-labelledby="tabProgress" hidden>
+    <div class="page-head">
+      <div>
+        <div class="page-title">Progress</div>
+        <div class="page-sub">Kept on this computer</div>
+      </div>
+    </div>
+    <div class="progress">
+      <div class="stat-hero">
+        <div class="stat-tile hero"><div class="stat-num" id="pStreak">0</div><div class="stat-label" id="pStreakLabel">days in a row</div></div>
+        <div class="stat-tile hero"><div class="stat-num" id="pAcc">–</div><div class="stat-label" id="pAccLabel">quiz accuracy, last 7 days</div></div>
+      </div>
+      <div class="stat-grid">
+        <div class="stat-tile"><div class="stat-num" id="pKnown">0</div><div class="stat-label">words known</div></div>
+        <div class="stat-tile"><div class="stat-num" id="pSaved">0</div><div class="stat-label">words saved</div></div>
+        <div class="stat-tile"><div class="stat-num" id="pDue">0</div><div class="stat-label">due for review</div></div>
+        <div class="stat-tile"><div class="stat-num" id="pLearned">0</div><div class="stat-label">learned (3+ weeks)</div></div>
+      </div>
+      <section class="chart-card" aria-labelledby="pChartTitle">
+        <div class="chart-head">
+          <div class="chart-title" id="pChartTitle">Last 14 days</div>
+          <div class="chart-sub">reviews + quiz answers per day</div>
+        </div>
+        <div class="chart" id="pChart"></div>
+        <div class="chart-axis"><span id="pAxisFrom"></span><span>Today</span></div>
+        <div class="chart-tip" id="pTip" role="tooltip" hidden></div>
+        <details class="chart-table">
+          <summary>View as table</summary>
+          <table><thead><tr><th>Day</th><th>Reviews</th><th>Quiz</th><th>Saved</th><th>Known</th></tr></thead><tbody id="pTable"></tbody></table>
+        </details>
+      </section>
+    </div>
   </div>
 
   <!-- ===== Keyboard shortcuts ===== -->

@@ -20,6 +20,7 @@
   --shadow: rgba(120, 80, 40, 0.10);
   --cream: #FFF3E3;       /* mascot inner ears + muzzle (same in both themes) */
   --blush: #F4A98C;       /* mascot cheeks, used at 70% opacity (same in both themes) */
+  --bar: #C8641C;         /* chart bars (validated: >=3:1 on --surf) */
   color-scheme: light;
 }
 
@@ -39,6 +40,7 @@
   --off: #4A3F35;
   --knob: #FFFDF8;
   --shadow: rgba(0, 0, 0, 0.30);
+  --bar: #D27A35;
   color-scheme: dark;
 }
 
@@ -73,6 +75,8 @@ button { cursor: pointer; }
 .tabs { flex: none; display: flex; background: var(--surf); border-radius: 999px; padding: 4px; gap: 2px; }
 .tab { white-space: nowrap; border: 0; border-radius: 999px; padding: 6px 14px; font-size: 13px; font-weight: 700; background: transparent; color: var(--dim); }
 .tab[aria-selected="true"] { background: var(--raised); color: var(--text); box-shadow: 0 1px 2px var(--shadow); }
+/* Narrow panels: three tabs leave no room for the name; the tiger logo stays. */
+@media (max-width: 360px) { .brand-text { display: none; } .tab { padding: 6px 11px; } }
 .status { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--dim); background: var(--surf); border-radius: 999px; padding: 4px 10px; }
 .status-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--dim); }
 
@@ -304,6 +308,32 @@ button { cursor: pointer; }
 .ep-play.playing { background: var(--tint); color: var(--acc-text); }
 .ep-quiz .quiz-choice { background: var(--surf); }
 .ep-done-actions { display: flex; gap: 8px; }
+
+/* Progress tab */
+.progress { display: flex; flex-direction: column; gap: 10px; padding: 0 14px 18px; overflow-y: auto; }
+.stat-hero, .stat-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.stat-tile { background: var(--surf); border-radius: 18px; padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; }
+.stat-num { font-size: 22px; font-weight: 800; color: var(--text); font-variant-numeric: tabular-nums; line-height: 1.15; }
+.stat-tile.hero .stat-num { font-size: 32px; }
+.stat-label { font-size: 12px; font-weight: 600; color: var(--muted); }
+.chart-card { position: relative; background: var(--surf); border-radius: 18px; padding: 14px 14px 10px; display: flex; flex-direction: column; gap: 8px; }
+.chart-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.chart-title { font-size: 14px; font-weight: 800; }
+.chart-sub { font-size: 11px; font-weight: 600; color: var(--dim); }
+.chart { height: 120px; display: flex; align-items: flex-end; gap: 4px; border-bottom: 1px solid var(--line); padding-top: 18px; }
+.chart-col { position: relative; flex: 1 1 0; height: 100%; display: flex; align-items: flex-end; justify-content: center; cursor: default; outline: none; }
+.chart-col:focus-visible { box-shadow: 0 0 0 2px var(--acc); border-radius: 4px; }
+.chart-bar { width: 100%; max-width: 18px; min-height: 0; background: var(--bar); border-radius: 4px 4px 0 0; }
+.chart-col:hover .chart-bar, .chart-col:focus-visible .chart-bar { filter: brightness(1.1); }
+.chart-val { position: absolute; font-size: 11px; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; transform: translateY(-100%); padding-bottom: 2px; }
+.chart-axis { display: flex; justify-content: space-between; font-size: 11px; font-weight: 600; color: var(--dim); }
+.chart-tip { position: absolute; z-index: 5; pointer-events: none; background: var(--raised); color: var(--text); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 6px 18px var(--shadow); padding: 6px 10px; font-size: 12px; line-height: 1.4; white-space: nowrap; transform: translate(-50%, -100%); }
+.chart-tip[hidden] { display: none; }
+.chart-tip strong { font-weight: 800; }
+.chart-table summary { font-size: 12px; font-weight: 700; color: var(--dim); cursor: pointer; }
+.chart-table table { width: 100%; margin-top: 6px; border-collapse: collapse; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.chart-table th { text-align: left; font-weight: 700; color: var(--dim); padding: 3px 4px; }
+.chart-table td { padding: 3px 4px; border-top: 1px solid var(--line); }
 
 /* ---------- Not connected ---------- */
 .empty { flex: 1 1 auto; display: flex; flex-direction: column; justify-content: center; padding: 0 28px 70px; gap: 26px; }
