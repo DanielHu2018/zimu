@@ -72,6 +72,32 @@ try {
   await page.evaluate(() => chrome.storage.local.set({ saved: [] }));
   await until(async () => (await chrome.action.getBadgeText({})) === '', 'badge clears');
   console.log('e2e badge: ok');
+
+  // 5. Known words sync both ways; a word unmarked on another computer is dropped here.
+  await page.evaluate(() => chrome.storage.local.set({ known: { zh: { 电影: ['电影'], 明天: ['明天'] } } }));
+  await until(async () => /电影/.test((await chrome.storage.sync.get('zk:0'))['zk:0'] || ''), 'known words reach sync');
+  await page.evaluate(async () => {
+    const all = await chrome.storage.sync.get(null);
+    const meta = all['zk:meta'];
+    const later = Date.now() + 120000; // the other computer acted after us
+    await chrome.storage.sync.set({
+      'zk:0': `${all['zk:0']}一起|${Math.round((later - Date.UTC(2024, 0, 1)) / 60000).toString(36)};`,
+      'zk:meta': { ...meta, gone: { ...meta.gone, ['zh\u0000明天']: later } },
+    });
+  });
+  await until(async () => {
+    const { known } = await chrome.storage.local.get('known');
+    return known && known.zh && Object.keys(known.zh).sort().join(',') === '一起,电影';
+  }, 'remote known add + unmark merged');
+  console.log('e2e known sync: ok');
+
+  // 6. Progress: this computer's days reach sync; another computer's days come back summed.
+  const day = new Date().toISOString().slice(0, 10);
+  await page.evaluate((d) => chrome.storage.local.set({ stats: { days: { [d]: { reviews: 3 } } } }), day);
+  await until(async () => Object.entries(await chrome.storage.sync.get(null)).some(([k, v]) => k.startsWith('zp:') && /=3,/.test(v.d)), 'own progress synced');
+  await page.evaluate((d) => chrome.storage.sync.set({ 'zp:othercomp': { u: Date.now(), d: `${d.replace(/-/g, '')}=2,1,1,0,0` } }), day);
+  await until(async () => Object.values((await chrome.storage.local.get('statsOthers')).statsOthers || {}).some((d) => d.reviews === 2), 'other computer progress arrives');
+  console.log('e2e progress sync: ok');
 } finally {
   await ctx.close();
 }

@@ -1,4 +1,4 @@
-import { mergeSaved, mergeGone, tombstones, packSync, unpackSync, PREFIX } from './lib/sync.js';
+import { mergeSaved, mergeGone, tombstones, packSync, unpackSync, PREFIX, KPREFIX, SPREFIX, MAX_DEVICES, knownToList, listToKnown, mergeKnown, knownDiff, packKnown, unpackKnown, encodeDays, decodeDays, sumDays } from './lib/sync.js';
 import { dueCount } from './lib/review.js';
 // Open the side panel when the toolbar icon is clicked.
 const enable = () => chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
@@ -50,7 +50,61 @@ let syncing = Promise.resolve();
 // Run sync jobs one at a time; a burst of changes collapses into one run.
 function scheduleSync(delay = 1500) {
   clearTimeout(syncTimer);
-  syncTimer = setTimeout(() => { syncing = syncing.then(syncSaved).catch((e) => console.warn('[Zìmù] sync', e)); }, delay);
+  syncTimer = setTimeout(() => { syncing = syncing.then(syncAll).catch((e) => console.warn('[Zìmù] sync', e)); }, delay);
+}
+
+async function syncAll() {
+  await syncSaved();
+  const { settings } = await chrome.storage.local.get('settings');
+  if (settings && settings.sync === false) return;
+  await syncKnown();
+  await syncStats();
+}
+
+// Write only the sync keys under `prefix` that changed, and drop the ones no longer used.
+async function writeSync(prefix, items, current) {
+  const writes = Object.fromEntries(Object.entries(items).filter(([k, v]) => !same(current[k], v)));
+  const stale = Object.keys(current).filter((k) => k.startsWith(prefix) && !(k in items));
+  if (Object.keys(writes).length) await chrome.storage.sync.set(writes);
+  if (stale.length) await chrome.storage.sync.remove(stale);
+}
+
+// Known words: union of every computer's, with unmarked words remembered (lib/sync.js).
+let suppressKnown = false;
+async function syncKnown() {
+  const L = await chrome.storage.local.get(['known', 'knownAt', 'knownGone', 'knownClearedAt']);
+  const current = await chrome.storage.sync.get(null);
+  const remote = unpackKnown(current);
+  const gone = mergeGone(L.knownGone || {}, remote.gone);
+  const clearedAt = Math.max(L.knownClearedAt || 0, remote.clearedAt || 0);
+  const merged = mergeKnown(knownToList(L.known, L.knownAt), remote.list, gone, clearedAt);
+  const { known, knownAt } = listToKnown(merged);
+  if (!same(known, L.known || {})) {
+    suppressKnown = true; // the merge itself, not the user unmarking words
+    await chrome.storage.local.set({ known, knownAt });
+  } else if (!same(knownAt, L.knownAt || {})) await chrome.storage.local.set({ knownAt });
+  if (!same(gone, L.knownGone || {}) || clearedAt !== (L.knownClearedAt || 0)) await chrome.storage.local.set({ knownGone: gone, knownClearedAt: clearedAt });
+  await writeSync(KPREFIX, packKnown(merged, gone, clearedAt).items, current);
+}
+
+// Progress: each computer syncs its own recent days; the panel adds the others' up.
+async function syncStats() {
+  const L = await chrome.storage.local.get(['stats', 'deviceId', 'statsOthers']);
+  let id = L.deviceId;
+  if (!id) {
+    id = Math.random().toString(36).slice(2, 10);
+    await chrome.storage.local.set({ deviceId: id });
+  }
+  const key = SPREFIX + id;
+  const current = await chrome.storage.sync.get(null);
+  const d = encodeDays((L.stats && L.stats.days) || {});
+  if (!current[key] || current[key].d !== d) await chrome.storage.sync.set({ [key]: { u: Date.now(), d } });
+  const others = Object.entries(current).filter(([k, v]) => k.startsWith(SPREFIX) && k !== key && v && typeof v.d === 'string')
+    .sort((a, b) => (b[1].u || 0) - (a[1].u || 0));
+  const stale = others.slice(MAX_DEVICES - 1).map(([k]) => k); // keep the most recent computers
+  if (stale.length) await chrome.storage.sync.remove(stale);
+  const sum = sumDays(...others.slice(0, MAX_DEVICES - 1).map(([, v]) => decodeDays(v.d)));
+  if (!same(sum, L.statsOthers || {})) await chrome.storage.local.set({ statsOthers: sum });
 }
 
 async function syncSaved() {
@@ -98,7 +152,26 @@ chrome.storage.onChanged.addListener((changes, area) => {
     }
     scheduleSync();
   }
-  if (area === 'sync' && Object.keys(changes).some((k) => k.startsWith(PREFIX))) scheduleSync();
+  if (area === 'sync' && Object.keys(changes).some((k) => k.startsWith(PREFIX) || k.startsWith(KPREFIX) || k.startsWith(SPREFIX))) scheduleSync();
+  if (area === 'local' && changes.known) {
+    if (suppressKnown) suppressKnown = false;
+    else if (!changes.knownClearedAt) {
+      // Unmarked here: remember it so other computers drop it; marked: note when.
+      const { removed, added } = knownDiff(changes.known.oldValue, changes.known.newValue);
+      if (removed.length || added.length) {
+        chrome.storage.local.get(['knownGone', 'knownAt']).then(({ knownGone, knownAt }) => {
+          const now = Date.now();
+          const g = { ...(knownGone || {}) };
+          const at = { ...(knownAt || {}) };
+          for (const k of removed) { g[k] = now; delete at[k]; }
+          for (const k of added) { at[k] = now; delete g[k]; }
+          return chrome.storage.local.set({ knownGone: mergeGone(g, {}), knownAt: at });
+        });
+      }
+    }
+    scheduleSync();
+  }
+  if (area === 'local' && changes.stats) scheduleSync(4000);
   if (area === 'local' && changes.settings && (changes.settings.oldValue || {}).sync !== (changes.settings.newValue || {}).sync) scheduleSync(0);
 });
 chrome.runtime.onStartup.addListener(() => scheduleSync(0));

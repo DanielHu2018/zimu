@@ -64,3 +64,62 @@ test('unpack ignores missing or foreign data', () => {
   assert.deepEqual(unpackSync({}), { saved: [], gone: {} });
   assert.deepEqual(unpackSync({ 'zs:meta': { v: 99 } }), { saved: [], gone: {} });
 });
+
+// ---------------------------------------------------------------- known words + progress
+import { fitGone, knownKey, knownToList, listToKnown, mergeKnown, knownDiff, packKnown, unpackKnown, KNOWN_BUDGET, encodeDays, decodeDays, sumDays } from '../extension/lib/sync.js';
+
+test('tombstones are trimmed to fit one sync key', () => {
+  const gone = Object.fromEntries(Array.from({ length: 400 }, (_, i) => [`一个很长的句子里的词${i}\u0000这是那个句子${i}`, i]));
+  const fit = fitGone(gone, 7400);
+  assert.ok(new TextEncoder().encode(JSON.stringify(fit)).length <= 7400);
+  assert.ok(Object.keys(fit).length > 50);
+  assert.ok(`一个很长的句子里的词399\u0000这是那个句子399` in fit, 'newest kept');
+  const { items } = packSync([], gone);
+  assert.ok(new TextEncoder().encode('zs:meta' + JSON.stringify(items['zs:meta'])).length < 8192);
+});
+
+test('known words: local format <-> list, old flat lists still read', () => {
+  const list = knownToList({ zh: { 电影: ['电影'], 明天: ['明天', '明'] }, ja: ['行く'] }, { [knownKey('zh', '电影')]: 5000 });
+  assert.equal(list.length, 3);
+  assert.equal(list.find((e) => e.head === '电影').t, 5000);
+  assert.deepEqual(listToKnown(list).known.ja, { 行く: ['行く'] });
+});
+
+test('known merge: union, newer mark wins over a tombstone, clear-all drops older marks', () => {
+  const a = [{ lang: 'zh', head: '电影', forms: ['电影'], t: 10 }, { lang: 'zh', head: '明天', forms: ['明天'], t: 10 }];
+  const b = [{ lang: 'zh', head: '电影', forms: ['电影', '電影'], t: 20 }, { lang: 'zh', head: '一起', forms: ['一起'], t: 30 }];
+  const m = mergeKnown(a, b, { [knownKey('zh', '明天')]: 15 });
+  assert.deepEqual(m.map((e) => e.head).sort(), ['一起', '电影']);
+  assert.deepEqual(m.find((e) => e.head === '电影').forms, ['电影', '電影']);
+  assert.deepEqual(mergeKnown(a, b, {}, 25).map((e) => e.head), ['一起']);
+  assert.equal(mergeKnown(a, [], { [knownKey('zh', '明天')]: 5 }).length, 2, 're-marked after the tombstone');
+});
+
+test('knownDiff finds removed and added words', () => {
+  const d = knownDiff({ zh: { 电影: ['电影'], 明天: ['明天'] } }, { zh: { 明天: ['明天'], 一起: ['一起'] } });
+  assert.deepEqual(d.removed, [knownKey('zh', '电影')]);
+  assert.deepEqual(d.added, [knownKey('zh', '一起')]);
+});
+
+test('known pack/unpack round-trip, compact, newest first within the budget', () => {
+  const base = Date.UTC(2026, 11, 9); // minute-aligned, as stored
+  const list = Array.from({ length: 3000 }, (_, i) => ({ lang: i % 7 ? 'zh' : 'ja', head: `词${i}`, forms: i % 3 ? [`词${i}`] : [`词${i}`, `詞${i}`], t: base - i * 60000 }));
+  const { items, synced } = packKnown(list, { [knownKey('zh', 'x')]: 1 }, 0);
+  const size = Object.entries(items).reduce((n, [k, v]) => n + new TextEncoder().encode(k + JSON.stringify(v)).length, 0);
+  assert.ok(size <= KNOWN_BUDGET + 200, String(size));
+  assert.ok(synced > 1500, `fits ${synced} words`);
+  for (const [k, v] of Object.entries(items)) assert.ok(new TextEncoder().encode(k + JSON.stringify(v)).length < 8192, k);
+  const back = unpackKnown(items);
+  assert.equal(back.list.length, synced);
+  assert.deepEqual(back.list[0], list[0]);
+  assert.deepEqual(back.gone, { [knownKey('zh', 'x')]: 1 });
+});
+
+test('progress days encode compactly and sum across computers', () => {
+  const days = { '2026-12-08': { reviews: 3, quizTotal: 2, quizRight: 1 }, '2026-12-09': { saved: 4 } };
+  const text = encodeDays(days);
+  assert.equal(text, '20261208=3,1,2,0,0;20261209=0,0,0,4,0');
+  assert.deepEqual(decodeDays(text), days);
+  assert.deepEqual(sumDays(days, { '2026-12-09': { saved: 1, known: 2 } })['2026-12-09'], { saved: 5, known: 2 });
+  assert.equal(encodeDays(Object.fromEntries(Array.from({ length: 90 }, (_, i) => [`2026-01-${String(i).padStart(2, '0')}`, { reviews: 1 }]))).split(';').length, 60);
+});

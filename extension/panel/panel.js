@@ -7,7 +7,7 @@ import { SPEEDS, nextSpeed, speedLabel, createAutoPauseState, noteSeek, autoPaus
 import { pickVoice } from '../lib/speech.js';
 import { EVERY, nextKind, makeQuestion, availableKinds, isRight, shuffle } from '../lib/quiz.js';
 import { bump, streak, lastDays, accuracy } from '../lib/stats.js';
-import { mergeSaved } from '../lib/sync.js';
+import { mergeSaved, sumDays } from '../lib/sync.js';
 import { dueItems, dueCount, schedule, previewIntervals, intervalLabel, nextDue, GRADES } from '../lib/review.js';
 import { platform, isDemo, MODE } from './platform.js';
 import { createPackStore } from './packs.js';
@@ -98,6 +98,7 @@ const S = {
   saved: [],
   known: {}, // lang id -> { headword: [spellings] } of words marked as known
   stats: null, // daily activity (lib/stats.js), for the Progress tab
+  statsOthers: null, // the same from your other computers, summed (from background sync)
   // language
   lang: null, // registry entry for the current line's language
   engine: null, // loaded engine for S.lang
@@ -107,8 +108,9 @@ const S = {
 
 // ================================================================ storage
 async function loadStorage() {
-  const got = await platform.storageGet(['settings', 'saved', 'syncStatus', 'known', 'quiz', 'epQuizAt', 'stats']);
+  const got = await platform.storageGet(['settings', 'saved', 'syncStatus', 'known', 'quiz', 'epQuizAt', 'stats', 'statsOthers']);
   S.stats = got.stats || null;
+  S.statsOthers = got.statsOthers || null;
   S.epQuizAt = got.epQuizAt || 0;
   if (got.quiz) { S.quiz = got.quiz.live || null; S.quizScore = got.quiz.score || null; }
   S.known = got.known && typeof got.known === 'object' ? got.known : {};
@@ -135,7 +137,8 @@ platform.onStorageChanged((changes) => {
   }
   if (changes.epQuizAt) S.epQuizAt = changes.epQuizAt.newValue || 0;
   if (changes.stats) S.stats = changes.stats.newValue || null;
-  if (changes.stats || changes.saved || changes.known) renderProgress();
+  if (changes.statsOthers) S.statsOthers = changes.statsOthers.newValue || null;
+  if (changes.stats || changes.statsOthers || changes.saved || changes.known) renderProgress();
   if (changes.quiz) {
     const v = changes.quiz.newValue || {};
     S.quiz = v.live || null;
@@ -1846,13 +1849,14 @@ function maybeStartTour() {
 const DAY_FMT = { weekday: 'short', day: 'numeric', month: 'short' };
 function renderProgress() {
   if (OVERLAY || S.tab !== 'progress') return;
-  const st = S.stats;
+  const st = { days: sumDays((S.stats && S.stats.days) || {}, S.statsOthers || {}) }; // every computer you use
   const n = streak(st);
   $('pStreak').textContent = String(n);
   $('pStreakLabel').textContent = n === 1 ? 'day in a row' : 'days in a row';
   const acc = accuracy(st, 7);
   $('pAcc').textContent = acc.pct == null ? '–' : `${acc.pct}%`;
   $('pAccLabel').textContent = acc.total ? `quiz, last 7 days (${acc.right} of ${acc.total})` : 'quiz accuracy: no answers yet';
+  $('progressSub').textContent = S.settings.sync === false ? 'Kept on this computer' : 'All your computers, through Chrome sync';
   $('pKnown').textContent = String(knownCount());
   $('pSaved').textContent = String(S.saved.length);
   $('pDue').textContent = String(dueCount(S.saved));
@@ -2374,7 +2378,7 @@ function confirmClick(btn, label, action) {
 $('resetProgressBtn').addEventListener('click', (e) => confirmClick(e.currentTarget, 'Reset progress', () => {
   S.stats = null;
   platform.storageSet({ stats: { days: {} } });
-  dataNote('Progress reset.');
+  dataNote('Progress reset on this computer (other computers keep their own history).');
 }));
 $('clearKnownBtn').addEventListener('click', (e) => confirmClick(e.currentTarget, 'Clear known words', () => {
   S.known = {};
