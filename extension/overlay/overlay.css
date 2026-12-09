@@ -1,6 +1,6 @@
 /* Zìmù on-video line. Built from the panel's tokens and components: the line sits on
-   the dark-theme surface (translucent) so it reads over any picture; the word card
-   keeps the user's theme. */
+   the dark-theme surface (translucent) so it reads over any picture; the word card is
+   frosted glass over the show, in either theme. */
 html[data-mode="overlay"] { color-scheme: normal !important; }
 html[data-mode="overlay"], html[data-mode="overlay"] body { background: transparent !important; overflow: hidden; }
 
@@ -11,6 +11,28 @@ html[data-mode="overlay"], html[data-mode="overlay"] body { background: transpar
 }
 
 .overlay-card { margin: 0; width: min(520px, 100%); overflow-y: auto; } /* max-height set by panel.js to fit the page */
+
+/* Glass word card: the show stays visible, blurred and dimmed, behind it. The card's
+   components use the theme tokens, so redefining them here restyles the whole card. */
+.overlay-card {
+  --text: #FFFFFF;
+  --muted: rgba(255, 255, 255, 0.80);
+  --dim: rgba(255, 255, 255, 0.62);
+  --acc: #FFA24D;
+  --acc-text: #FFB46B;            /* bright orange for readings and secondary text */
+  --tint: rgba(255, 170, 100, 0.22);
+  --surf: rgba(255, 255, 255, 0.09);
+  --line: rgba(255, 255, 255, 0.16);
+  color: var(--text);
+  color-scheme: dark;
+  background: rgba(22, 18, 15, 0.36);
+  -webkit-backdrop-filter: blur(22px) saturate(150%) brightness(0.62);
+  backdrop-filter: blur(22px) saturate(150%) brightness(0.62); /* dims bright scenes so white text holds */
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+}
+.overlay-card .also-word:hover, .overlay-card .close:hover { background: rgba(255, 255, 255, 0.14); }
 
 .overlay-now {
   position: relative; margin: 0; max-width: calc(100% - 2 * var(--tools-gutter));
