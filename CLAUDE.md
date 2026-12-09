@@ -20,11 +20,18 @@ ask before changing the design.
 - Other languages are downloadable packs built by `.github/workflows/packs.yml` (monthly / on
   demand) and published to the `packs` release with `index.json` (SHA-256 per pack).
 - `scripts/` builders (bundled dict/fonts/vendor, `build-packs.mjs` + `scripts/packs/*`), `tests/`.
+- Small pure modules in `extension/lib/` with unit tests: `playback.js` (speed steps, pause after
+  each line), `speech.js` (TTS voice pick), `sync.js` (saved-word sync merge), `levels.js`
+  (HSK/JLPT/frequency tags), `review.js` (flashcard scheduler).
+- `background.js` is an ES module; it alone mirrors saved words to `chrome.storage.sync`.
+- Difficulty data: `extension/data/hsk.txt` (bundled, `npm run build:hsk`); JLPT and subtitle
+  frequency ship in packs as `levels.txt` / `freq.txt` (`scripts/lib/levels.mjs`).
 
 ## Commands
 - `npm test`: unit tests (some need `build/packs/*`; built by `npm run build:packs`, skipped otherwise).
 - `npm run test:e2e`: loads `extension/` in Playwright's Chromium on a fake Netflix page
-  (Netflix-only CORS, sidebar + on-video line together). **Run it after any panel/content change.**
+  (Netflix-only CORS, sidebar + on-video line together), then checks saved-word sync.
+  **Run it after any panel/content change.**
 - `npm run build` (bundled dict, fonts, vendor), `npm run build:packs [ids]`.
 - Demo preview: serve the repo (`python -m http.server`) and open
   `/extension/panel/panel.html?demo&lang=ja&packs=local&pinyin=on` (params in README).
@@ -44,6 +51,10 @@ ask before changing the design.
 - The framed overlay can't read subtitle CDNs directly (page CORS), so it uses the bridge's
   page-fetch relay; bridge ids are bridge-wide (sidebar and overlay both number from 1).
 - Overlay ↔ page messages use the real parent origin (`location.ancestorOrigins[0]`).
+- `panel.js` renders during startup before later top-level `let`/`const` run: state that render
+  code reads (speech, known/saved caches) must be declared near the top (TDZ errors otherwise).
+- Native `<select>` menus can't be styled (the user wanted round ones): the speed control is a
+  custom menu. The overlay card's `backdrop-filter` does blur the page through the iframe.
 
 ## Open items / unverified
 - Viki: adapter not verified on live episodes (needs an account/region). Ask for the panel console
@@ -51,7 +62,11 @@ ask before changing the design.
 - "Other video sites": Chrome's <all_urls> permission prompt and dynamic registration untested
   (adapter itself tested on a fake site).
 - Netflix controls `data-uia` selectors (for lifting the on-video line) unverified on real Netflix.
-- Known nits: 啊 renders blue in one transcript row (cause unknown); Japanese `行こう` romanizes as
-  "ikou" not "ikō"; Saved-tab buttons wrap under the title at 400px.
+- Unverified on real Netflix: speed (sets `video.playbackRate`), the glass card's blur over
+  protected video, and ignoring stale times right after a seek.
+- JLPT / frequency tags need the packs rebuilt (packs workflow); until then only Chinese has tags.
+  Cantonese has no tag source.
+- Known words are local only (too big for sync storage); saved words sync (newest that fit).
+- 啊 looking blue at 1x is Windows ClearType colour fringing, not a bug.
 - Commit style: one commit per user-visible change, pushed to `master`, ending with the
   `Co-Authored-By` line.
