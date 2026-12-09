@@ -25,7 +25,7 @@ html[data-mode="overlay"], html[data-mode="overlay"] body { background: transpar
   --line: rgba(255, 255, 255, 0.16);
   color: var(--text);
   color-scheme: dark;
-  background: rgba(22, 18, 15, 0.5);
+  background: rgba(22, 18, 15, 0.65);
   -webkit-backdrop-filter: blur(22px) saturate(150%) brightness(0.62);
   backdrop-filter: blur(22px) saturate(150%) brightness(0.62); /* dims bright scenes so white text holds */
   border: 1px solid rgba(255, 255, 255, 0.18);
