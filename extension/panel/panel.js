@@ -4,6 +4,7 @@ import { LANGS, langById, langForTrack, guessLang } from '../lib/langs/registry.
 import { CATEGORIES, guessFromDefs } from '../lib/langs/category.js';
 import { savedFromCsv } from '../lib/csv.js';
 import { nextSpeed, speedLabel, createRepeatState, noteSeek, repeatStep } from '../lib/playback.js';
+import { pickVoice } from '../lib/speech.js';
 import { platform, isDemo, MODE } from './platform.js';
 import { createPackStore } from './packs.js';
 import { createEngineLoader } from './engines.js';
@@ -763,6 +764,34 @@ function cycleSpeed() {
   renderStudy();
 }
 
+// ---------------------------------------------------------------- pronunciation
+let voices = [];
+const synth = typeof speechSynthesis !== 'undefined' ? speechSynthesis : null;
+function loadVoices() {
+  voices = synth ? synth.getVoices() : [];
+  renderSpeakBtn();
+}
+if (synth) { loadVoices(); synth.addEventListener('voiceschanged', loadVoices); }
+const voiceFor = () => (S.lang ? pickVoice(voices, S.lang.tts) : null);
+
+function renderSpeakBtn() {
+  $('speakBtn').hidden = !S.sel || !voiceFor();
+}
+
+function speakWord() {
+  const voice = voiceFor();
+  if (!synth || !voice || !S.sel) return;
+  const text = S.sel.card?.headword || S.sel.seg.text;
+  synth.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.voice = voice;
+  u.lang = voice.lang;
+  u.rate = 0.9;
+  const btn = $('speakBtn');
+  btn.classList.add('speaking');
+  u.onend = u.onerror = () => btn.classList.remove('speaking');
+  synth.speak(u);
+}
 
 function renderPlayBtn() {
   const b = $('playBtn');
@@ -933,7 +962,7 @@ function labelLine(x) {
 
 function renderCard() {
   const card = $('card');
-  if (!S.sel) { card.hidden = true; return; }
+  if (!S.sel) { card.hidden = true; if (synth) synth.cancel(); return; }
   card.hidden = false;
   const { seg, sentence } = S.sel;
 
@@ -944,6 +973,7 @@ function renderCard() {
     $('cardNone').hidden = false;
     for (const id of ['cardNotes', 'cardDefs', 'cardExtras', 'cardMore', 'cardChars', 'cardAlso']) $(id).hidden = true;
     renderSaveBtn();
+    renderSpeakBtn();
     renderPausedNote();
     return;
   }
@@ -998,6 +1028,7 @@ function renderCard() {
   }));
 
   renderSaveBtn();
+  renderSpeakBtn();
   renderPausedNote();
 }
 
@@ -1312,6 +1343,7 @@ $('playBtn').addEventListener('click', togglePlay);
 $('loopBtn').addEventListener('click', () => setRepeat('loop'));
 $('autoPauseBtn').addEventListener('click', () => setRepeat('pause'));
 $('speedBtn').addEventListener('click', cycleSpeed);
+$('speakBtn').addEventListener('click', speakWord);
 $('closeBtn').addEventListener('click', closeCard);
 $('saveBtn').addEventListener('click', toggleSave);
 $('exportBtn').addEventListener('click', exportCsv);
@@ -1341,6 +1373,7 @@ document.addEventListener('keydown', (e) => {
     case 'l': case 'L': if (!OVERLAY && S.cues.length && S.trackId !== DOM_TRACK) { e.preventDefault(); setRepeat('loop'); } break;
     case 'a': case 'A': if (!OVERLAY && S.cues.length && S.trackId !== DOM_TRACK) { e.preventDefault(); setRepeat('pause'); } break;
     case 's': case 'S': if (!OVERLAY) { e.preventDefault(); cycleSpeed(); } break;
+    case 'v': case 'V': if (S.sel) { e.preventDefault(); speakWord(); } break;
     case 'p': case 'P': if (S.lang && S.lang.reading) { e.preventDefault(); togglePinyin(); } break;
   }
 });
