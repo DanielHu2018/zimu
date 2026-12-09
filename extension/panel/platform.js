@@ -19,7 +19,9 @@ function chromePlatform() {
   const ready = chrome.windows?.getCurrent ? chrome.windows.getCurrent().then((w) => { windowId = w.id; }).catch(() => {}) : Promise.resolve();
 
   return {
-    isNetflixUrl: (url) => NETFLIX.test(url || ''),
+    // Any page we can see the URL of may have a bridge (Netflix, YouTube, Viki, or other sites
+    // when enabled); connecting tells.
+    isSupportedUrl: (url) => /^https?:/.test(url || ''),
     storageGet: (keys) => chrome.storage.local.get(keys),
     storageSet: (obj) => chrome.storage.local.set(obj),
     onStorageChanged(cb) {
@@ -41,9 +43,9 @@ function chromePlatform() {
       chrome.windows?.onFocusChanged?.addListener(() => cb());
     },
     connect: (tabId) => chrome.tabs.connect(tabId, { name: 'zimu' }),
-    async reloadNetflix(tabId) {
+    async reloadTab(tabId) {
       const active = await this.activeTab();
-      if (active && NETFLIX.test(active.url)) return chrome.tabs.reload(active.id);
+      if (active && /^https?:/.test(active.url)) return chrome.tabs.reload(active.id);
       const tabs = await chrome.tabs.query({ url: 'https://www.netflix.com/*', currentWindow: true });
       if (tabs.length) {
         await chrome.tabs.update(tabs[0].id, { active: true });
@@ -60,6 +62,9 @@ function chromePlatform() {
     },
     dictUrl: chrome.runtime.getURL('data/cedict.txt'),
     packIndexUrl,
+    // "Other video sites" needs access to all sites; asked for only when switched on.
+    requestOtherSites: () => chrome.permissions.request({ origins: ['<all_urls>'] }),
+    removeOtherSites: () => chrome.permissions.remove({ origins: ['<all_urls>'] }),
   };
 }
 
@@ -139,7 +144,7 @@ function demoPlatform() {
   const connected = params.get('connected') !== 'off';
 
   return {
-    isNetflixUrl: (url) => NETFLIX.test(url || ''),
+    isSupportedUrl: (url) => NETFLIX.test(url || ''),
     storageGet: async (keys) => Object.fromEntries([].concat(keys).filter((k) => k in store).map((k) => [k, structuredClone(store[k])])),
     storageSet: async (obj) => {
       const changes = {};
@@ -149,7 +154,9 @@ function demoPlatform() {
     onStorageChanged: (cb) => storageListeners.push(cb),
     activeTab: async () => ({ id: 1, url: connected ? 'https://www.netflix.com/watch/80000004' : 'https://example.com/' }),
     onTabsChanged: () => {},
-    reloadNetflix: async () => location.reload(),
+    reloadTab: async () => location.reload(),
+    requestOtherSites: async () => true,
+    removeOtherSites: async () => {},
     connect() {
       const msgL = [];
       const discL = [];

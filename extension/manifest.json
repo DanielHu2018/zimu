@@ -3,16 +3,21 @@
   "name": "Zìmù",
   "short_name": "Zìmù",
   "version": "1.0.0",
-  "description": "Turn Netflix subtitles into a clickable side panel for learning Chinese, Cantonese, Japanese, Korean, Spanish, French, Italian, Portuguese and German.",
+  "description": "Learn languages from Netflix, YouTube and Viki subtitles: clickable words, readings, a word card and saved words. Chinese, Cantonese, Japanese, Korean, Spanish, French, Italian, Portuguese, German.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA9fYYfOhBKB1v85kbJaEudTbijdOUm5//S9pRd9PK1HPyEAOrQ8TqhfqI3+810Rp5T/TorVnwi6V4uNXh8ES9ZKwcMNoaZTxwK8nHO0dd5l5jwuE9PteAHFQ0ZK27Ne8pmQEj7NOe5NY0CGwWXdow3Rhrifx3ozKZ/+qzPfc6vgHpDRS6h0oW+4FSkcDDy/enDLtc2SviH3CHELa+H8dgqsN0GWf4q3RU84UgBkC6Xll5VqJsGfYFy5JQXqrVKnIU4of4ky0Z/53lnSBsTbUjjeF4btnhrnSjcM3ash6g29jDux/9WqPawgs3p0/tiLknQF+tCcNTw8rkXZDdxrSP5QIDAQAB",
   "permissions": [
     "sidePanel",
-    "storage"
+    "storage",
+    "scripting"
   ],
   "host_permissions": [
     "https://www.netflix.com/*",
     "https://*.nflxvideo.net/*",
     "https://*.nflxso.net/*",
+    "https://www.youtube.com/*",
+    "https://m.youtube.com/*",
+    "https://www.viki.com/*",
+    "https://*.viki.io/*",
     "https://github.com/*",
     "https://objects.githubusercontent.com/*",
     "https://release-assets.githubusercontent.com/*"
@@ -44,7 +49,7 @@
         "https://www.netflix.com/*"
       ],
       "js": [
-        "content/netflix-main.js"
+        "content/main/netflix.js"
       ],
       "run_at": "document_start",
       "world": "MAIN"
@@ -54,7 +59,51 @@
         "https://www.netflix.com/*"
       ],
       "js": [
-        "content/netflix-bridge.js"
+        "content/sites/netflix.js",
+        "content/core.js"
+      ],
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://www.youtube.com/*",
+        "https://m.youtube.com/*"
+      ],
+      "js": [
+        "content/main/youtube.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://www.youtube.com/*",
+        "https://m.youtube.com/*"
+      ],
+      "js": [
+        "content/sites/youtube.js",
+        "content/core.js"
+      ],
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://www.viki.com/*"
+      ],
+      "js": [
+        "content/main/sniff.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://www.viki.com/*"
+      ],
+      "js": [
+        "content/sites/generic.js",
+        "content/sites/viki.js",
+        "content/core.js"
       ],
       "run_at": "document_start"
     }
@@ -65,8 +114,15 @@
         "overlay/overlay.html"
       ],
       "matches": [
-        "https://www.netflix.com/*"
-      ]
+        "https://www.netflix.com/*",
+        "https://www.youtube.com/*",
+        "https://m.youtube.com/*",
+        "https://www.viki.com/*"
+      ],
+      "use_dynamic_url": false
     }
+  ],
+  "optional_host_permissions": [
+    "<all_urls>"
   ]
 }

@@ -1,11 +1,29 @@
-// Zìmù isolated-world bridge. Collects tracks from the MAIN script, reports playback
-// state to the side panel over a "zimu" port, and relays play/pause/seek/fetch commands.
+// Zìmù bridge (isolated world), shared by every site. The site adapter loaded before this
+// file (content/sites/*.js) sets window.__zimuSite. The bridge collects tracks from the
+// site's MAIN-world script, reports playback to the side panel and the on-video line over
+// "zimu" ports, relays play/pause/seek/fetch, and places the on-video line over the player.
+//
+// Adapter interface (all optional except id, name, videoId):
+//   id, name                  site id and display name ("Netflix")
+//   videoId()                 id of the video being watched, or null when not watching
+//   readTitle()               { title, episode } or null
+//   video()                   the <video> element (default: the last one on the page)
+//   playerRect()              area to place the on-video line over (default: the video's box)
+//   domLine()                 subtitle text currently drawn by the site (fallback mode)
+//   seek(seconds, toMain)     default: video.currentTime = seconds
+//   hideCss                   CSS that hides the site's own subtitles while the line is on video
+//   controlsSelector          the site's player controls (the line lifts above them)
+//   wantsScan                 ask MAIN to scan the player when no tracks were found (Netflix)
+//   localTracks()             extra tracks read in this world (e.g. video.textTracks)
+//   inlineCues(trackId)       cues for a local track: [{ start, end, text }]
 (function () {
   'use strict';
   if (window.__zimuBridge) return;
+  const site = window.__zimuSite;
+  if (!site) return;
   window.__zimuBridge = true;
 
-  const tracksByMovie = new Map(); // movieId -> { tracks, at }
+  const tracksByMovie = new Map(); // video id -> { tracks, at }
   let latestMovie = null;
   const ports = new Set();
   // Page fetches in flight: bridge-wide id -> { port, id }. The panel and the on-video line
@@ -16,51 +34,51 @@
   let lastDomLine = null;
   let lastTitleKey = '';
   let titleInfo = { title: '', episode: '' };
+  let lastLocalKey = '';
   let tickTimer = null;
   const scanCounts = new Map();
   let lastScanAt = 0;
   let mainDiag = null; // null = the MAIN-world script never reported
 
   const video = () => {
+    if (site.video) return site.video();
     const all = document.querySelectorAll('video');
     return all.length ? all[all.length - 1] : null;
   };
-  const currentMovieId = () => (/\/watch\/(\d+)/.exec(location.pathname) || [])[1] || null;
+  const currentId = () => { try { return site.videoId(); } catch (_) { return null; } };
 
   function toMain(msg) {
     window.postMessage({ zimu: 'bridge', ...msg }, '*');
   }
 
   function readTitle() {
-    const el = document.querySelector('[data-uia="video-title"]');
-    if (!el) return;
-    const title = (el.querySelector('h4')?.textContent || '').trim();
-    const spans = [...el.querySelectorAll('span')].map((s) => s.textContent.trim());
-    let episode = '';
-    for (const s of [...spans, el.textContent]) {
-      const m = /S(?:eason)?\s*(\d+)\s*[:·.,]?\s*E(?:pisode)?\s*(\d+)/i.exec(s || '');
-      if (m) { episode = `S${m[1]} E${m[2]}`; break; }
-      const e = /^E(?:p\.?|pisode)?\s*(\d+)$/i.exec(s || '');
-      if (e) { episode = `E${e[1]}`; break; }
-    }
-    const fallback = title || (spans.length ? '' : el.textContent.trim());
-    if (title || episode || fallback) titleInfo = { title: title || fallback, episode, movieId: currentMovieId() };
+    try {
+      const t = site.readTitle && site.readTitle();
+      if (t && (t.title || t.episode)) titleInfo = { title: t.title || '', episode: t.episode || '', movieId: currentId() };
+    } catch (_) { /* ignore */ }
+  }
+
+  function localTracks() {
+    try { return (site.localTracks && site.localTracks()) || []; } catch (_) { return []; }
   }
 
   function stateMessage() {
-    const id = currentMovieId();
+    const id = currentId();
     let movieId = id;
     let entry = id ? tracksByMovie.get(id) : null;
-    if (!entry && latestMovie && id) { // no exact match: fall back to the most recent manifest
+    if (!entry && latestMovie && id && site.id === 'netflix') { // Netflix: fall back to the most recent manifest
       entry = tracksByMovie.get(latestMovie);
       movieId = latestMovie;
     }
     const info = titleInfo.movieId === id ? titleInfo : { title: '', episode: '' };
+    const tracks = [...(entry ? entry.tracks : [])];
+    for (const t of localTracks()) if (!tracks.some((x) => x.id === t.id)) tracks.push(t);
     return {
       type: 'state',
+      site: site.name,
       watching: !!id,
       movieId,
-      tracks: entry ? entry.tracks : [],
+      tracks,
       title: info.title || '',
       episode: info.episode || '',
       href: location.href,
@@ -97,10 +115,7 @@
   });
 
   function domLine() {
-    const c = document.querySelector('.player-timedtext-text-container')
-      || document.querySelector('.player-timedtext');
-    if (!c) return '';
-    return (c.innerText || c.textContent || '').trim();
+    try { return ((site.domLine && site.domLine()) || '').trim(); } catch (_) { return ''; }
   }
 
   function tick() {
@@ -120,9 +135,22 @@
     }
   }
 
+  // Local (inline) tracks are fetched through pageFetch with a zimu-inline: URL.
+  function inlineVtt(trackId) {
+    const cues = (site.inlineCues && site.inlineCues(trackId)) || [];
+    const ts = (s) => {
+      const ms = Math.max(0, Math.round(s * 1000));
+      const h = Math.floor(ms / 3600000);
+      const m = Math.floor((ms % 3600000) / 60000);
+      const sec = Math.floor((ms % 60000) / 1000);
+      return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}.${String(ms % 1000).padStart(3, '0')}`;
+    };
+    return 'WEBVTT\n\n' + cues.map((c) => `${ts(c.start)} --> ${ts(c.end)}\n${c.text}`).join('\n\n') + '\n';
+  }
+
   // ---------- On-video line ("Show on video") ----------
   // An extension page framed over the bottom of the player. It connects back to this
-  // bridge like the side panel does; Netflix's own subtitles are hidden while it's on.
+  // bridge like the side panel does; the site's own subtitles are hidden while it's on.
   let overlayOn = false;
   let frame = null;
   let frameReady = false; // true once the overlay page has loaded (false while (re)loading)
@@ -130,7 +158,7 @@
   const overlayHost = () => document.fullscreenElement || document.body;
 
   function syncOverlay() {
-    const want = overlayOn && !!currentMovieId() && !!document.body;
+    const want = overlayOn && !!currentId() && !!document.body;
     if (want && !frame) {
       frame = document.createElement('iframe');
       frame.src = chrome.runtime.getURL('overlay/overlay.html');
@@ -145,9 +173,12 @@
         transition: 'bottom 0.2s ease',
       });
       overlayHost().appendChild(frame);
-      hideStyle = document.createElement('style');
-      hideStyle.textContent = '.player-timedtext { opacity: 0 !important; }';
-      document.documentElement.appendChild(hideStyle);
+      if (site.hideCss) {
+        hideStyle = document.createElement('style');
+        hideStyle.textContent = site.hideCss;
+        document.documentElement.appendChild(hideStyle);
+      }
+      placeOverlay();
     } else if (!want && frame) {
       frame.remove();
       hideStyle?.remove();
@@ -180,7 +211,7 @@
   let lastMouseMove = 0;
   document.addEventListener('mousemove', () => {
     lastMouseMove = Date.now();
-    // Before the overlay page loads, the frame is still about:blank with Netflix's origin.
+    // Before the overlay page loads, the frame is still about:blank with the site's origin.
     if (!frame || !frameReady || !frame.contentWindow || Date.now() - lastMouse < 250) return;
     lastMouse = Date.now();
     try {
@@ -188,15 +219,10 @@
     } catch (_) { /* frame navigating */ }
   }, { passive: true, capture: true });
 
-  // While Netflix's player controls are showing, lift the line above them so it doesn't
-  // cover the timeline; drop back down when they hide.
-  const BASE_BOTTOM = 0.04; // fraction of the viewport height
-  const CONTROL_SELECTOR = [
-    '[data-uia="timeline"]', '[data-uia="timeline-bar"]', '[data-uia="controls-standard"]',
-    '[data-uia^="control-play-pause"]', '[data-uia="control-back10"]', '[data-uia="control-forward10"]',
-    '.watch-video--bottom-controls-container',
-  ].join(',');
-  let controlsSeen = false; // ever found Netflix's controls by selector this session
+  // Place the line over the player (its own box on YouTube; the whole window on Netflix),
+  // lifted above the site's controls while they show.
+  const BASE_BOTTOM = 0.04; // fraction of the player height
+  let controlsSeen = false; // ever found the site's controls by selector this session
 
   function isShown(el) {
     const r = el.getBoundingClientRect();
@@ -208,30 +234,49 @@
     return true;
   }
 
-  /** Top edge (px from the viewport top) of the visible bottom controls, or null. */
-  function controlsTop() {
+  /** Top edge (px from the viewport top) of the visible bottom controls inside rect, or null. */
+  function controlsTop(rect) {
+    if (!site.controlsSelector) return null;
     let top = null;
-    for (const el of document.querySelectorAll(CONTROL_SELECTOR)) {
+    for (const el of document.querySelectorAll(site.controlsSelector)) {
       controlsSeen = true;
       if (!isShown(el)) continue;
       const r = el.getBoundingClientRect();
-      if (r.top < window.innerHeight * 0.5) continue; // only controls in the bottom half
+      if (r.top < rect.top + rect.height * 0.5 || r.top > rect.bottom) continue; // bottom half of the player
       top = top == null ? r.top : Math.min(top, r.top);
     }
     return top;
   }
 
+  function playerRect() {
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    if (document.fullscreenElement) return { left: 0, top: 0, width: vw, height: vh, bottom: vh };
+    let r = null;
+    try { r = site.playerRect && site.playerRect(); } catch (_) { r = null; }
+    if (!r) { const v = video(); r = v ? v.getBoundingClientRect() : null; }
+    if (!r || r.width < 50 || r.height < 50) return { left: 0, top: 0, width: vw, height: vh, bottom: vh };
+    return { left: r.left, top: r.top, width: r.width, height: r.height, bottom: r.bottom };
+  }
+
   function placeOverlay() {
     if (!frame) return;
     const vh = window.innerHeight;
-    let bottom = Math.round(vh * BASE_BOTTOM);
-    const top = controlsTop();
+    const rect = playerRect();
+    let bottom = Math.round(vh - rect.bottom + rect.height * BASE_BOTTOM);
+    const top = controlsTop(rect);
     if (top != null) bottom = Math.max(bottom, Math.round(vh - top + 12));
-    else if (!controlsSeen && Date.now() - lastMouseMove < 3000) bottom = Math.max(bottom, Math.round(vh * 0.17)); // fallback
-    const css = `${bottom}px`;
-    if (frame.style.bottom !== css) frame.style.bottom = css;
+    else if (!controlsSeen && Date.now() - lastMouseMove < 3000) bottom = Math.max(bottom, Math.round(vh - rect.bottom + rect.height * 0.17)); // fallback
+    const css = {
+      bottom: `${bottom}px`,
+      left: `${Math.round(rect.left + rect.width / 2)}px`,
+      width: `${Math.round(Math.min(rect.width * 0.92, 1100))}px`,
+    };
+    for (const [k, v] of Object.entries(css)) if (frame.style[k] !== v) frame.style[k] = v;
   }
   setInterval(placeOverlay, 120);
+  window.addEventListener('scroll', () => placeOverlay(), { passive: true });
+  window.addEventListener('resize', () => placeOverlay(), { passive: true });
 
   // Only the fullscreen element and its children are shown in fullscreen: follow it.
   document.addEventListener('fullscreenchange', () => {
@@ -239,6 +284,7 @@
       frameReady = false; // moving an iframe reloads it
       overlayHost().appendChild(frame);
     }
+    placeOverlay();
   });
 
   setInterval(() => {
@@ -249,10 +295,9 @@
       sendState();
     }
     if (!ports.size) return;
-    // No manifest understood for this title yet: ask MAIN to read the player's objects
-    // (every 3 s, at most 10 times per title).
-    const id = currentMovieId();
-    if (id && !(tracksByMovie.get(id)?.tracks.some((t) => t.formats.length))) {
+    const id = currentId();
+    // No tracks understood for this video yet: ask MAIN to scan the player (every 3 s, at most 10 times).
+    if (site.wantsScan && id && !(tracksByMovie.get(id)?.tracks.some((t) => t.formats.length))) {
       const n = scanCounts.get(id) || 0;
       if (n < 10 && Date.now() - lastScanAt > 3000) {
         scanCounts.set(id, n + 1);
@@ -260,6 +305,8 @@
         toMain({ type: 'scan' });
       }
     }
+    const localKey = localTracks().map((t) => t.id + ':' + t.formats.length).join(',');
+    if (localKey !== lastLocalKey) { lastLocalKey = localKey; sendState(); }
     readTitle();
     const key = `${titleInfo.title}|${titleInfo.episode}|${titleInfo.movieId}`;
     if (key !== lastTitleKey) {
@@ -282,8 +329,16 @@
       switch (msg && msg.type) {
         case 'pause': if (v) v.pause(); break;
         case 'play': if (v) v.play().catch(() => {}); break;
-        case 'seek': toMain({ type: 'seek', seconds: msg.seconds }); break;
+        case 'seek':
+          if (site.seek) site.seek(msg.seconds, toMain);
+          else if (v && Number.isFinite(msg.seconds)) v.currentTime = Math.max(0, msg.seconds);
+          break;
         case 'pageFetch':
+          if (typeof msg.url === 'string' && msg.url.startsWith('zimu-inline:')) {
+            const text = inlineVtt(msg.url.slice('zimu-inline:'.length));
+            try { port.postMessage({ type: 'pageFetchResult', id: msg.id, ok: true, text }); } catch (_) { /* gone */ }
+            break;
+          }
           fetchSeq += 1;
           pendingFetch.set(fetchSeq, { port, id: msg.id });
           toMain({ type: 'fetch', id: fetchSeq, url: msg.url });

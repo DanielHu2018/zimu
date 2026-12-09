@@ -15,6 +15,8 @@ const engines = createEngineLoader({ dictUrl: platform.dictUrl, packs });
 const stubs = new Map();
 const $ = (id) => document.getElementById(id) || stubs.get(id) || stubs.set(id, document.createElement('div')).get(id);
 const OVERLAY = MODE === 'overlay';
+// The page the on-video line is framed in (Netflix, YouTube, Viki, or another site).
+const PARENT_ORIGIN = (location.ancestorOrigins && location.ancestorOrigins[0]) || '*';
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
   if (cls) n.className = cls;
@@ -63,7 +65,7 @@ const S = {
   enRevealed: false,
   userScrollAt: 0,
   lineKey: null,
-  settings: { theme: 'light', pinyin: false, english: 'blurred', lang: null, overlay: false, trackKey: null },
+  settings: { theme: 'light', pinyin: false, english: 'blurred', lang: null, overlay: false, trackKey: null, otherSites: false },
   saved: [],
   // language
   lang: null, // registry entry for the current line's language
@@ -120,6 +122,7 @@ function applySettings() {
   $('enSel').value = S.settings.english;
   $('rows').dataset.en = S.settings.english; // transcript translations follow the English-line setting
   $('overlayBtn').setAttribute('aria-pressed', String(!!S.settings.overlay));
+  if (!OVERLAY) renderOtherSites();
   renderEnglish();
   fitOverlayLine();
 }
@@ -174,7 +177,7 @@ function renderAllLangBits() {
 async function refreshTab() {
   let tab = null;
   try { tab = await platform.activeTab(); } catch (_) { /* ignore */ }
-  if (!tab || !platform.isNetflixUrl(tab.url)) {
+  if (!tab || !platform.isSupportedUrl(tab.url)) {
     disconnect();
     S.tabId = tab ? tab.id : null;
     render();
@@ -271,6 +274,7 @@ function onState(msg) {
   S.movieId = msg.movieId;
   S.title = msg.title || '';
   S.episode = msg.episode || '';
+  S.site = msg.site || 'Netflix';
   const diagKey = JSON.stringify(msg.diag);
   if (diagKey !== S.diagKey) {
     S.diagKey = diagKey;
@@ -436,9 +440,9 @@ async function loadSubtitles() {
 
   if (S.trackId !== DOM_TRACK && track) {
     if (!track.formats.length && track.notLoaded) {
-      S.trackNotice = 'Netflix didn’t send the subtitle file for this track. Choose it in Netflix’s own subtitle menu, or reload the Netflix tab to retry.';
+      S.trackNotice = 'Netflix didn’t send the subtitle file for this track. Choose it in the player’s own subtitle menu, or reload the tab to retry.';
     } else if (!track.formats.length) {
-      S.trackNotice = 'Netflix only provides image subtitles for this track, so its words can’t be read. Try another track or “On-screen text (fallback)”.';
+      S.trackNotice = 'The site only provides image subtitles for this track, so its words can’t be read. Try another track or “On-screen text (fallback)”.';
     } else {
       S.trackNotice = 'Loading subtitles…';
     }
@@ -478,7 +482,7 @@ async function loadSubtitles() {
     S.trackNotice = '';
   } catch (_) {
     if (token !== S.loadToken) return;
-    S.trackNotice = 'Couldn’t download this subtitle track. Try another track, or reload the Netflix tab.';
+    S.trackNotice = 'Couldn’t download this subtitle track. Try another track, or reload the tab.';
   }
   S.lineKey = null;
   renderAll();
@@ -557,7 +561,7 @@ function nudgeOverlayTools() {
 }
 if (OVERLAY) {
   window.addEventListener('message', (e) => {
-    if (e.source === window.parent && e.origin === 'https://www.netflix.com' && e.data && e.data.zimuOverlay === 'mouse') nudgeOverlayTools();
+    if (e.source === window.parent && e.origin === PARENT_ORIGIN && e.data && e.data.zimuOverlay === 'mouse') nudgeOverlayTools();
   });
   document.addEventListener('mousemove', nudgeOverlayTools, { passive: true });
   window.addEventListener('resize', () => fitOverlayLine());
@@ -571,7 +575,7 @@ function reportSize() {
   const h = app && !app.hidden ? Math.ceil(app.getBoundingClientRect().height) : 0;
   if (h !== reportSize.last) {
     reportSize.last = h;
-    window.parent.postMessage({ zimuOverlay: 'size', height: h }, 'https://www.netflix.com');
+    window.parent.postMessage({ zimuOverlay: 'size', height: h }, PARENT_ORIGIN);
   }
 }
 if (OVERLAY && typeof ResizeObserver !== 'undefined') {
@@ -584,7 +588,8 @@ function renderAll() {
 }
 
 function renderHeader() {
-  const sub = S.episode ? `Netflix · ${S.episode}` : S.title ? `Netflix · ${S.title}` : 'Netflix';
+  const site = S.site || 'Netflix';
+  const sub = S.episode ? `${site} · ${S.episode}` : S.title ? `${site} · ${S.title}` : site;
   $('brandSub').textContent = sub;
 }
 
@@ -621,10 +626,10 @@ function renderNotice() {
     text = 'Zìmù doesn’t have a dictionary for this language yet. Pick a Chinese, Cantonese, Japanese, Korean, Spanish, French, Italian, Portuguese or German track.';
   }
   if (!text && S.trackId === DOM_TRACK && !S.domText) {
-    text = 'Waiting for on-screen subtitles. Turn on subtitles in Netflix’s player.';
+    text = 'Waiting for on-screen subtitles. Turn on subtitles in the video player.';
   } else if (!text && S.trackId === DOM_TRACK && !S.tracks.length) {
     // Reading on-screen text only: no subtitle files, so no English line and no line skipping.
-    text = 'Netflix’s subtitle files weren’t picked up for this episode, so the English line and line skipping are off. Reload the Netflix tab to retry.';
+    text = 'The subtitle files weren’t picked up for this video, so the English line and line skipping are off. Reload the tab to retry.';
   }
   $('trackNotice').textContent = text;
   $('trackNotice').hidden = !text;
@@ -691,8 +696,8 @@ function englishText() {
 
 const EN_STATUS_TEXT = {
   missing: 'This title has no English text subtitles.',
-  unsent: 'Netflix didn’t send the English subtitle file. Reload the Netflix tab to retry.',
-  failed: 'Couldn’t load the English subtitles. Reload the Netflix tab to retry.',
+  unsent: 'The site didn’t send the English subtitle file. Reload the tab to retry.',
+  failed: 'Couldn’t load the English subtitles. Reload the tab to retry.',
 };
 
 function renderEnglish() {
@@ -1199,7 +1204,26 @@ $('themeBtn').addEventListener('click', () => {
   applySettings();
   saveSettings();
 });
-$('reloadBtn').addEventListener('click', () => platform.reloadNetflix(S.tabId).catch(() => {}));
+$('reloadBtn').addEventListener('click', () => platform.reloadTab(S.tabId).catch(() => {}));
+$('otherSitesBtn').addEventListener('click', async () => {
+  const on = !S.settings.otherSites;
+  if (on) {
+    let granted = false;
+    try { granted = await platform.requestOtherSites(); } catch (_) { granted = false; }
+    if (!granted) return;
+  } else {
+    try { await platform.removeOtherSites(); } catch (_) { /* ignore */ }
+  }
+  S.settings.otherSites = on;
+  saveSettings();
+  renderOtherSites();
+});
+function renderOtherSites() {
+  $('otherSitesBtn').setAttribute('aria-pressed', String(!!S.settings.otherSites));
+  $('otherSitesNote').textContent = S.settings.otherSites
+    ? 'On for other video sites. Reload a page with a video to attach.'
+    : 'Works on Netflix, YouTube and Viki. Turn this on to try any other site with a video (Chrome will ask for access to all sites).';
+}
 $('trackSel').addEventListener('change', (e) => {
   S.trackId = e.target.value;
   S.trackAuto = false;

@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 
-const SRC = readFileSync(fileURLToPath(new URL('../extension/content/netflix-main.js', import.meta.url)), 'utf8');
+const SRC = readFileSync(fileURLToPath(new URL('../extension/content/main/netflix.js', import.meta.url)), 'utf8');
 
 function makeWindow() {
   const posted = [];

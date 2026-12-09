@@ -1,6 +1,6 @@
 # Zìmù
 
-A Chrome extension (Manifest V3) for learning languages from Netflix. A side panel shows the current subtitle line; every word is clickable (reading, definitions, dictionary form, character breakdown), clicking pauses the video, and words can be saved and exported for Anki.
+A Chrome extension (Manifest V3) for learning languages from Netflix, YouTube, Viki and (opt-in) other video sites. A side panel shows the current subtitle line; every word is clickable (reading, definitions, dictionary form, character breakdown), clicking pauses the video, and words can be saved and exported for Anki.
 
 **Languages:** Chinese (Mandarin, pinyin), Cantonese (Jyutping), Japanese (romaji), Korean (romanization), Spanish, French, Italian, Portuguese, German. Pick a subtitle track in that language in the panel; the English line comes from Netflix's English track.
 
@@ -11,6 +11,18 @@ The design and build spec live in `zimu-handoff/` (`SPEC.md`, `DESIGN.md`, `mock
 2. Open a Netflix episode and click the Zìmù toolbar icon. If Netflix was already open, reload that tab once.
 
 Chinese works offline straight away (`data/cedict.txt` is bundled). Every other language downloads its dictionary pack the first time you pick a track in it, then works offline.
+
+## Sites
+Each site has a small adapter; everything else (panel, dictionaries, on-video line) is shared.
+
+| Site | Adapter (isolated) | Page script (MAIN) | Subtitles from |
+|---|---|---|---|
+| Netflix | `content/sites/netflix.js` | `content/main/netflix.js` | the manifest (v4 `textTracks`, full hydration requested) |
+| YouTube | `content/sites/youtube.js` | `content/main/youtube.js` | caption tracks in the player response; files fetched by reusing the player's own tokened caption request (YouTube requires its proof-of-origin token since 2025). Videos without English get YouTube's machine translation as the English line. |
+| Viki | `content/sites/generic.js` + `viki.js` | `content/main/sniff.js` | subtitle files / subtitle lists noticed as the player loads them, plus `<video>` text tracks (not verified on live episodes: they need an account) |
+| Other sites | `content/sites/generic.js` | `content/main/sniff.js` | the same, enabled with **Other video sites** on the Not connected screen (asks for access to all sites; registered dynamically by `background.js`) |
+
+`content/core.js` is the shared bridge: ports to the panel and on-video line, playback, fetch relay, and placing the on-video line over the player (its own box on YouTube), lifted above each site's controls.
 
 ## On the video
 Turn on **Show on video** in the panel (under the pickers) to put the clickable line on the video itself, like normal subtitles; it also works in fullscreen. Netflix's own subtitles are hidden while it's on, clicking a word opens the card above the line, and the panel keeps showing the line too, with the transcript, saved words and track settings (track, pinyin and English-line choices stay in sync both ways).
