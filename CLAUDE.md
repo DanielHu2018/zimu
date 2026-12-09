@@ -22,7 +22,10 @@ ask before changing the design.
 - `scripts/` builders (bundled dict/fonts/vendor, `build-packs.mjs` + `scripts/packs/*`), `tests/`.
 - Small pure modules in `extension/lib/` with unit tests: `playback.js` (speed steps, pause after
   each line), `speech.js` (TTS voice pick), `sync.js` (saved-word sync merge), `levels.js`
-  (HSK/JLPT/frequency tags), `review.js` (flashcard scheduler).
+  (HSK/JLPT/frequency tags), `review.js` (flashcard scheduler), `quiz.js` (comprehension checks).
+- Quiz: the live check is shared via storage key `quiz` so sidebar and on-video line show the
+  same question; only one view runs it (`quizRunner()`: the overlay when it's on, else the
+  sidebar). Demo: `?demo&quizEvery=1` asks on every line (the demo episode is 6 lines).
 - `background.js` is an ES module; it alone mirrors saved words to `chrome.storage.sync`.
 - Difficulty data: `extension/data/hsk.txt` (bundled, `npm run build:hsk`); JLPT and subtitle
   frequency ship in packs as `levels.txt` / `freq.txt` (`scripts/lib/levels.mjs`).
