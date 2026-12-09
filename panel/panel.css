@@ -253,3 +253,11 @@ button { cursor: pointer; }
 @container (min-width: 520px) {
   .row-text { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: baseline; }
 }
+
+/* Readings over transcript words when the reading switch is on: each word is a column
+   (reading over word), wrapping like the main line. */
+.row-zh:has(.rw) { display: flex; flex-wrap: wrap; align-items: flex-end; column-gap: 5px; row-gap: 2px; }
+.rw { display: inline-flex; flex-direction: column; align-items: center; }
+.rw-py { font-family: Nunito, system-ui, sans-serif; font-size: 10px; font-weight: 600; line-height: 1.25; color: var(--dim); white-space: nowrap; }
+.rw-py:empty::before { content: "\00a0"; }
+.row[aria-current="true"] .rw-py { color: var(--muted); }

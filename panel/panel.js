@@ -84,8 +84,10 @@ function saveSettings() {
 platform.onStorageChanged((changes) => {
   if (changes.settings && changes.settings.newValue) {
     const beforeTrack = S.settings.trackKey;
+    const beforePinyin = S.settings.pinyin;
     S.settings = { ...S.settings, ...changes.settings.newValue };
     applySettings();
+    if (beforePinyin !== S.settings.pinyin) renderTranscript(); // switched on the video
     // Track picked in the other view (sidebar <-> on-video line): follow it.
     if (S.settings.trackKey !== beforeTrack && S.tracks.length) {
       const next = defaultTrackId();
@@ -164,6 +166,7 @@ function renderAllLangBits() {
   renderLine();
   renderCard();
   renderNotice();
+  if (S.engine && S.settings.pinyin) fillTranscriptReadings(); // readings need the engine
 }
 
 // ================================================================ connection
@@ -753,6 +756,58 @@ function renderTranscript() {
   }));
   S.renderedCur = null;
   renderTranscriptCurrent(true);
+  fillTranscriptReadings();
+}
+
+// ---------------------------------------------------------------- transcript readings
+// With the reading switch on, each transcript row shows pinyin / Jyutping / romaji over its
+// words (ruby). Rows are segmented in small batches, nearest the current line first, so
+// long transcripts (and kuromoji for Japanese) don't block the panel.
+const showReadings = () => !OVERLAY && !!S.settings.pinyin && !!S.lang?.reading && !!S.engine;
+const rowSegCache = new Map(); // `${engine}|${text}` -> segments
+
+function rubyFor(text) {
+  const key = `${S.engine.id}|${text}`;
+  let segs = rowSegCache.get(key);
+  if (!segs) {
+    segs = S.engine.segment(text);
+    if (rowSegCache.size > 4000) rowSegCache.clear();
+    rowSegCache.set(key, segs);
+  }
+  // Each word is a small column (reading over word), like the main line, so long readings
+  // don't run into their neighbours.
+  const frag = document.createDocumentFragment();
+  for (const s of segs) {
+    if (s.word) {
+      const w = el('span', 'rw');
+      w.append(el('span', 'rw-py', s.reading || ''), el('span', 'rw-hz', s.text));
+      frag.append(w);
+    } else if (s.text.trim()) {
+      frag.append(el('span', 'rw-p', s.text.trim()));
+    }
+  }
+  return frag;
+}
+
+function fillTranscriptReadings() {
+  const token = (fillTranscriptReadings.token = (fillTranscriptReadings.token || 0) + 1);
+  if (!showReadings()) return;
+  const rows = transcriptRows();
+  const box = $('rows');
+  const center = Math.max(0, S.trackId === DOM_TRACK ? rows.length - 1 : S.cur);
+  const order = rows.map((_, i) => i).sort((a, b) => Math.abs(a - center) - Math.abs(b - center));
+  let k = 0;
+  const step = () => {
+    if (token !== fillTranscriptReadings.token || !showReadings()) return;
+    const end = Math.min(order.length, k + 40);
+    for (; k < end; k++) {
+      const i = order[k];
+      const zh = box.children[i]?.querySelector('.row-zh');
+      if (zh) zh.replaceChildren(rubyFor(rows[i].text.replace(/\n/g, ' ')));
+    }
+    if (k < order.length) setTimeout(step, 0);
+  };
+  step();
 }
 
 function renderTranscriptCurrent(instant = false) {
@@ -1104,6 +1159,7 @@ function togglePinyin() {
   S.settings.pinyin = !S.settings.pinyin;
   applySettings();
   saveSettings();
+  renderTranscript();
 }
 
 // ================================================================ events
