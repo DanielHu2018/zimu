@@ -139,6 +139,7 @@
         position: 'fixed', left: '50%', bottom: '4%', transform: 'translateX(-50%)',
         width: 'min(92vw, 1100px)', height: '0px', border: '0', margin: '0', padding: '0',
         background: 'transparent', colorScheme: 'normal', zIndex: '2147483647', display: 'block',
+        transition: 'bottom 0.2s ease',
       });
       overlayHost().appendChild(frame);
       hideStyle = document.createElement('style');
@@ -173,7 +174,9 @@
 
   // Mouse movement over the video shows the overlay's reading switch (throttled).
   let lastMouse = 0;
+  let lastMouseMove = 0;
   document.addEventListener('mousemove', () => {
+    lastMouseMove = Date.now();
     // Before the overlay page loads, the frame is still about:blank with Netflix's origin.
     if (!frame || !frameReady || !frame.contentWindow || Date.now() - lastMouse < 250) return;
     lastMouse = Date.now();
@@ -181,6 +184,51 @@
       frame.contentWindow.postMessage({ zimuOverlay: 'mouse' }, new URL(chrome.runtime.getURL('')).origin);
     } catch (_) { /* frame navigating */ }
   }, { passive: true, capture: true });
+
+  // While Netflix's player controls are showing, lift the line above them so it doesn't
+  // cover the timeline; drop back down when they hide.
+  const BASE_BOTTOM = 0.04; // fraction of the viewport height
+  const CONTROL_SELECTOR = [
+    '[data-uia="timeline"]', '[data-uia="timeline-bar"]', '[data-uia="controls-standard"]',
+    '[data-uia^="control-play-pause"]', '[data-uia="control-back10"]', '[data-uia="control-forward10"]',
+    '.watch-video--bottom-controls-container',
+  ].join(',');
+  let controlsSeen = false; // ever found Netflix's controls by selector this session
+
+  function isShown(el) {
+    const r = el.getBoundingClientRect();
+    if (r.width < 2 || r.height < 2 || r.bottom <= 0 || r.top >= window.innerHeight) return false;
+    for (let n = el, i = 0; n && n !== document.documentElement && i < 8; n = n.parentElement, i++) {
+      const cs = getComputedStyle(n);
+      if (cs.visibility === 'hidden' || cs.display === 'none' || parseFloat(cs.opacity) < 0.05) return false;
+    }
+    return true;
+  }
+
+  /** Top edge (px from the viewport top) of the visible bottom controls, or null. */
+  function controlsTop() {
+    let top = null;
+    for (const el of document.querySelectorAll(CONTROL_SELECTOR)) {
+      controlsSeen = true;
+      if (!isShown(el)) continue;
+      const r = el.getBoundingClientRect();
+      if (r.top < window.innerHeight * 0.5) continue; // only controls in the bottom half
+      top = top == null ? r.top : Math.min(top, r.top);
+    }
+    return top;
+  }
+
+  function placeOverlay() {
+    if (!frame) return;
+    const vh = window.innerHeight;
+    let bottom = Math.round(vh * BASE_BOTTOM);
+    const top = controlsTop();
+    if (top != null) bottom = Math.max(bottom, Math.round(vh - top + 12));
+    else if (!controlsSeen && Date.now() - lastMouseMove < 3000) bottom = Math.max(bottom, Math.round(vh * 0.17)); // fallback
+    const css = `${bottom}px`;
+    if (frame.style.bottom !== css) frame.style.bottom = css;
+  }
+  setInterval(placeOverlay, 120);
 
   // Only the fullscreen element and its children are shown in fullscreen: follow it.
   document.addEventListener('fullscreenchange', () => {
