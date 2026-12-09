@@ -147,6 +147,12 @@ button { cursor: pointer; }
 .card-actions { display: flex; gap: 4px; }
 .save { display: flex; align-items: center; gap: 6px; border: 0; background: var(--tint); color: var(--acc-text); border-radius: 999px; padding: 0 12px; height: 34px; font-size: 13px; font-weight: 800; }
 .save[aria-pressed="true"] svg path { fill: currentColor; }
+.known-btn { flex: none; display: flex; align-items: center; justify-content: center; border: 0; background: transparent; color: var(--dim); border-radius: 50%; width: 34px; height: 34px; padding: 0; transition: background-color 0.18s ease, color 0.18s ease; }
+.known-btn:hover { background: var(--surf); }
+.known-btn[aria-pressed="true"] { background: var(--tint); color: var(--acc-text); }
+/* Known words fade so unfamiliar ones stand out; saved words get an orange underline. */
+.word.known .hz, .rw.known .rw-hz { color: var(--dim); }
+.word.saved .hz, .rw.saved .rw-hz { text-decoration: underline 2px var(--acc); text-underline-offset: 0.22em; }
 .speak { width: 34px; height: 34px; border: 0; background: transparent; color: var(--acc-text); border-radius: 50%; display: flex; align-items: center; justify-content: center; }
 .speak[hidden] { display: none; }
 .speak.speaking { background: var(--tint); }

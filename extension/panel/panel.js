@@ -22,6 +22,9 @@ const synth = typeof speechSynthesis !== 'undefined' ? speechSynthesis : null;
 let voices = [];
 let speaking = null; // { u, btn } for the utterance in progress
 let resumeAfterSpeech = false;
+// Known/saved word lookups for marking words in the line and transcript.
+let knownCache = null; // { lang, set }
+let savedCache = null; // { saved, lang, set }
 // The page the on-video line is framed in (Netflix, YouTube, Viki, or another site).
 const PARENT_ORIGIN = (location.ancestorOrigins && location.ancestorOrigins[0]) || '*';
 const el = (tag, cls, text) => {
@@ -78,6 +81,7 @@ const S = {
   lineKey: null,
   settings: { theme: 'light', pinyin: false, english: 'blurred', lang: null, overlay: false, trackKey: null, otherSites: false },
   saved: [],
+  known: {}, // lang id -> [words marked as known]
   // language
   lang: null, // registry entry for the current line's language
   engine: null, // loaded engine for S.lang
@@ -87,7 +91,8 @@ const S = {
 
 // ================================================================ storage
 async function loadStorage() {
-  const got = await platform.storageGet(['settings', 'saved', 'syncStatus']);
+  const got = await platform.storageGet(['settings', 'saved', 'syncStatus', 'known']);
+  S.known = got.known && typeof got.known === 'object' ? got.known : {};
   S.syncStatus = got.syncStatus || null;
   S.settings = { ...S.settings, ...(got.settings || {}) };
   S.saved = Array.isArray(got.saved) ? got.saved : [];
@@ -109,12 +114,14 @@ platform.onStorageChanged((changes) => {
       if (next !== S.trackId) { S.trackId = next; S.trackAuto = false; S.sel = null; loadSubtitles(); }
     }
   }
+  if (changes.known) { S.known = changes.known.newValue || {}; knownCache = null; applyWordMarks(); renderKnownBtn(); }
   if (changes.syncStatus) { S.syncStatus = changes.syncStatus.newValue || null; renderSaved(); }
   if (changes.saved) {
     S.saved = changes.saved.newValue || [];
     renderSavedCount();
     renderSaved();
     renderSaveBtn();
+    applyWordMarks();
   }
 });
 
@@ -758,6 +765,7 @@ function renderLine() {
     }
     fitOverlayLine();
     fitSidebarLine();
+    applyWordMarks();
     if (newLine && line) motion(box, [{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], 200);
   } else {
     // Same line, different selection: update the highlight in place (no rebuild, no flicker).
@@ -1022,6 +1030,8 @@ function rubyFor(text) {
     if (s.word) {
       const w = el('span', 'rw');
       w.append(el('span', 'rw-py', s.reading || ''), el('span', 'rw-hz', s.text));
+      w.zimuSeg = s;
+      markWord(w, s);
       frag.append(w);
     } else if (s.text.trim()) {
       frag.append(el('span', 'rw-p', s.text.trim()));
@@ -1260,7 +1270,57 @@ function isSaved(word, sentence) {
 
 const selWord = () => (S.sel ? (S.sel.card ? S.sel.card.headword : S.sel.seg.text) : '');
 
+// ---------------------------------------------------------------- known words
+function knownSet() {
+  const lang = S.lang ? S.lang.id : 'zh';
+  if (!knownCache || knownCache.lang !== lang) knownCache = { lang, set: new Set(S.known[lang] || []) };
+  return knownCache.set;
+}
+function savedSet() {
+  const lang = S.lang ? S.lang.id : 'zh';
+  if (!savedCache || savedCache.saved !== S.saved || savedCache.lang !== lang) {
+    const set = new Set();
+    for (const it of S.saved) if ((it.lang || 'zh') === lang) { set.add(it.word); if (it.surface) set.add(it.surface); }
+    savedCache = { saved: S.saved, lang, set };
+  }
+  return savedCache.set;
+}
+const segForms = (seg) => [seg.text, seg.base].filter(Boolean);
+function markWord(node, seg) {
+  const forms = segForms(seg);
+  const known = forms.some((f) => knownSet().has(f));
+  node.classList.toggle('known', known);
+  node.classList.toggle('saved', !known && forms.some((f) => savedSet().has(f)));
+}
+/** Refresh known/saved marks on the line and transcript words already on screen. */
+function applyWordMarks() {
+  for (const b of $('line').querySelectorAll('.word')) if (b.zimuSeg) markWord(b, b.zimuSeg);
+  if (!OVERLAY) for (const w of $('rows').querySelectorAll('.rw')) if (w.zimuSeg) markWord(w, w.zimuSeg);
+}
+function selKnownForms() {
+  return [...new Set([selWord(), ...segForms(S.sel.seg)])].filter(Boolean);
+}
+function renderKnownBtn() {
+  const known = !!S.sel && selKnownForms().some((f) => knownSet().has(f));
+  $('knownBtn').setAttribute('aria-pressed', String(known));
+  $('knownBtn').setAttribute('aria-label', known ? 'Known. Click to unmark' : 'Mark as known');
+}
+function toggleKnown() {
+  if (!S.sel) return;
+  const lang = S.lang ? S.lang.id : 'zh';
+  const forms = selKnownForms();
+  const set = new Set(S.known[lang] || []);
+  if (forms.some((f) => set.has(f))) forms.forEach((f) => set.delete(f));
+  else forms.forEach((f) => set.add(f));
+  S.known = { ...S.known, [lang]: [...set] };
+  knownCache = null;
+  platform.storageSet({ known: S.known });
+  renderKnownBtn();
+  applyWordMarks();
+}
+
 function renderSaveBtn() {
+  renderKnownBtn();
   const pressed = !!S.sel && isSaved(selWord(), S.sel.sentence);
   $('saveBtn').setAttribute('aria-pressed', String(pressed));
   $('saveBtn').setAttribute('aria-label', pressed ? 'Saved. Click to remove' : 'Save');
@@ -1295,6 +1355,7 @@ function toggleSave() {
   S.saved = saved;
   platform.storageSet({ saved });
   renderSaveBtn();
+  applyWordMarks();
   renderSavedCount();
   renderSaved();
 }
@@ -1600,6 +1661,7 @@ $('keysDlg').addEventListener('click', (e) => {
 $('speakLineBtn').addEventListener('click', speakLine);
 $('closeBtn').addEventListener('click', closeCard);
 $('saveBtn').addEventListener('click', toggleSave);
+$('knownBtn').addEventListener('click', toggleKnown);
 $('exportBtn').addEventListener('click', exportCsv);
 $('importBtn').addEventListener('click', () => $('importFile').click());
 $('importFile').addEventListener('change', (e) => {
@@ -1629,6 +1691,7 @@ document.addEventListener('keydown', (e) => {
     case 'a': case 'A': if (!OVERLAY && S.cues.length && S.trackId !== DOM_TRACK) { e.preventDefault(); toggleAutoPause(); } break;
     case 's': case 'S': if (!OVERLAY) { e.preventDefault(); setSpeed(nextSpeed(S.rate)); } break;
     case 'v': case 'V': if (S.sel) { e.preventDefault(); speakWord(); } break;
+    case 'k': case 'K': if (S.sel) { e.preventDefault(); toggleKnown(); } break;
     case 'l': case 'L': e.preventDefault(); speakLine(); break;
     case 'p': case 'P': if (S.lang && S.lang.reading) { e.preventDefault(); togglePinyin(); } break;
   }

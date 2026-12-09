@@ -56,6 +56,7 @@ html[data-mode="overlay"], html[data-mode="overlay"] body { background: transpar
 .overlay-now .word:hover { background: rgba(255, 255, 255, 0.12); }
 .overlay-now .word[aria-pressed="true"] { background: rgba(255, 255, 255, 0.16); }
 .overlay-now .notice { text-align: center; }
+.overlay-now .word.known .hz { color: rgba(255, 255, 255, 0.5); }
 
 /* Reading switch (Pinyin / Jyutping / Furigana / Romanization): a small pill at the side,
    detached from the box. Hidden until the mouse moves over the video (like Netflix's own
