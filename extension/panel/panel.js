@@ -1565,6 +1565,20 @@ $('speedMenu').addEventListener('keydown', (e) => {
 });
 document.addEventListener('pointerdown', (e) => { if (!e.target.closest || !e.target.closest('.speed-wrap')) closeSpeedMenu(false); });
 $('speakBtn').addEventListener('click', speakWord);
+function showKeys() {
+  const d = $('keysDlg');
+  if (!d.showModal || d.open) return;
+  d.showModal();
+  d.focus(); // not the close button, so Space doesn't close it
+  motion(d, [{ opacity: 0, transform: 'translateY(6px) scale(0.98)' }, { opacity: 1, transform: 'none' }], 180);
+}
+$('keysBtn').addEventListener('click', showKeys);
+$('keysClose').addEventListener('click', () => $('keysDlg').close());
+$('keysDlg').addEventListener('click', (e) => {
+  // A click on the backdrop targets the dialog too, so check it landed outside the box.
+  const r = $('keysDlg').getBoundingClientRect();
+  if (e.target === $('keysDlg') && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) $('keysDlg').close();
+});
 $('speakLineBtn').addEventListener('click', speakLine);
 $('closeBtn').addEventListener('click', closeCard);
 $('saveBtn').addEventListener('click', toggleSave);
@@ -1585,6 +1599,8 @@ document.addEventListener('keydown', (e) => {
   if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
   const tag = e.target && e.target.tagName;
   if (tag === 'SELECT' || tag === 'INPUT' || tag === 'TEXTAREA') return;
+  if ($('keysDlg').open) { if (e.key === '?') { e.preventDefault(); $('keysDlg').close(); } return; } // Esc closes it natively
+  if (e.key === '?' && !OVERLAY) { e.preventDefault(); showKeys(); return; }
   if (e.key === 'Escape') { if (S.sel) { e.preventDefault(); closeCard(); } return; }
   if (!connectedView() || S.tab !== 'lines') return;
   switch (e.key) {

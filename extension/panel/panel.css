@@ -164,6 +164,18 @@ button { cursor: pointer; }
 /* ---------- Transcript ---------- */
 .transcript { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; margin-top: 16px; }
 .section-head { display: flex; justify-content: space-between; align-items: baseline; padding: 0 20px 6px; }
+.section-tools { display: flex; align-items: center; gap: 6px; }
+.keys-btn { width: 28px; height: 28px; border: 0; border-radius: 50%; background: transparent; color: var(--dim); display: flex; align-items: center; justify-content: center; transition: background-color 0.18s ease, color 0.18s ease; }
+.keys-btn:hover { background: var(--surf); color: var(--text); }
+/* Keyboard shortcuts sheet */
+.keys { width: min(340px, calc(100vw - 32px)); padding: 16px 18px 18px; border: 1px solid var(--line); border-radius: 22px; background: var(--raised); color: var(--text); box-shadow: 0 12px 32px var(--shadow); }
+.keys:focus { outline: none; }
+.keys::backdrop { background: rgba(20, 14, 8, 0.35); }
+.keys-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.keys-title { margin: 0; font-size: 17px; font-weight: 800; }
+.key-list { display: flex; flex-direction: column; gap: 6px; }
+.key-row { display: grid; grid-template-columns: 64px 1fr; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); }
+.key-row kbd { justify-self: start; min-width: 30px; padding: 3px 9px; border-radius: 999px; background: var(--surf); color: var(--text); font: 700 12px Nunito, system-ui, sans-serif; text-align: center; }
 .section-title { font-size: 14px; font-weight: 800; }
 .small { font-size: 11px; font-weight: 600; color: var(--dim); }
 .rows { overflow-y: auto; display: flex; flex-direction: column; gap: 2px; padding: 0 10px 10px; }

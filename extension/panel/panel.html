@@ -120,11 +120,34 @@
     <section class="transcript" aria-label="Transcript">
       <div class="section-head">
         <div class="section-title">Transcript</div>
-        <div class="small" id="autoScroll">Auto-scroll on</div>
+        <div class="section-tools">
+          <div class="small" id="autoScroll">Auto-scroll on</div>
+          <button class="keys-btn" id="keysBtn" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2.5"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg></button>
+        </div>
       </div>
       <div class="rows" id="rows"></div>
     </section>
   </div>
+
+  <!-- ===== Keyboard shortcuts ===== -->
+  <dialog class="keys" id="keysDlg" aria-labelledby="keysTitle" tabindex="-1">
+    <div class="keys-head">
+      <h2 class="keys-title" id="keysTitle">Keyboard shortcuts</h2>
+      <button class="close" id="keysClose" aria-label="Close"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+    </div>
+    <div class="key-list">
+        <div class="key-row"><kbd>Space</kbd><span>Play / pause</span></div>
+        <div class="key-row"><kbd>← →</kbd><span>Previous / next line</span></div>
+        <div class="key-row"><kbd>R</kbd><span>Replay the line</span></div>
+        <div class="key-row"><kbd>A</kbd><span>Pause after each line</span></div>
+        <div class="key-row"><kbd>S</kbd><span>Change speed</span></div>
+        <div class="key-row"><kbd>L</kbd><span>Say the line</span></div>
+        <div class="key-row"><kbd>V</kbd><span>Say the word (card open)</span></div>
+        <div class="key-row"><kbd>P</kbd><span>Readings on / off</span></div>
+        <div class="key-row"><kbd>Esc</kbd><span>Close the word card</span></div>
+        <div class="key-row"><kbd>?</kbd><span>Show this list</span></div>
+    </div>
+  </dialog>
 
   <!-- ===== Saved words ===== -->
   <div class="view" id="viewSaved" role="tabpanel" aria-labelledby="tabSaved" hidden>
