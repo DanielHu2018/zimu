@@ -118,6 +118,7 @@ function applySettings() {
   $('enSel').value = S.settings.english;
   $('overlayBtn').setAttribute('aria-pressed', String(!!S.settings.overlay));
   renderEnglish();
+  fitOverlayLine();
 }
 
 /** Sidebar with "Show on video" on: the line lives on the video, so the sidebar skips it. */
@@ -534,6 +535,26 @@ function render() {
   renderSaved();
 }
 
+// Overlay: keep the subtitle on one line by shrinking its font until it fits the width.
+function fitOverlayLine() {
+  if (!OVERLAY) return;
+  const now = document.getElementById('now');
+  const line = document.getElementById('line');
+  if (!now || !line) return;
+  now.style.removeProperty('--ov-size');
+  const base = parseFloat(getComputedStyle(now).getPropertyValue('--ov-size')) || 28;
+  const avail = document.documentElement.clientWidth - 64; // box padding + frame gutter
+  let size = base;
+  while (line.scrollWidth > avail && size > 14) {
+    size -= 1;
+    now.style.setProperty('--ov-size', `${size}px`);
+  }
+}
+if (OVERLAY) {
+  window.addEventListener('resize', () => fitOverlayLine());
+  document.fonts.addEventListener('loadingdone', () => fitOverlayLine());
+}
+
 // Overlay: tell the bridge how tall the content is so it can size the frame.
 function reportSize() {
   if (!OVERLAY) return;
@@ -641,6 +662,7 @@ function renderLine() {
       }
       box.replaceChildren(...nodes);
     }
+    fitOverlayLine();
   }
   renderEnglish();
   renderNotice();

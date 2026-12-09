@@ -14,16 +14,24 @@ html[data-mode="overlay"], html[data-mode="overlay"] body { background: transpar
 .overlay-now {
   position: relative; margin: 0; max-width: 100%;
   padding: 12px 24px; gap: 6px; align-items: center;
-  background: rgba(26, 22, 19, 0.78); border-radius: 22px; box-shadow: 0 6px 18px var(--shadow);
+  background: rgba(0, 0, 0, 0.62); border-radius: 22px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
+  --ov-size: 28px; /* shrunk by panel.js (fitOverlayLine) when a line is too long */
 }
 /* Nothing to show yet: no box over the picture. */
 .overlay-now:has(.line:empty):has(#trackNotice[hidden]):has(#enBtn[hidden]) { display: none; }
 
-.overlay-now .line { justify-content: center; }
-.overlay-now .word .hz, .overlay-now .punct { font-size: 34px; }
-.panel:is([data-script="latin"], [data-script="ko"]) .overlay-now :is(.word .hz, .punct) { font-size: 28px; }
-.overlay-now .word .py { font-size: 12px; }
-.overlay-now .en { align-items: center; text-align: center; font-size: 16px; }
+/* One line for the subtitle, one for the translation: no wrapping. */
+.overlay-now .line { justify-content: center; flex-wrap: nowrap; white-space: nowrap; max-width: 100%; }
+.overlay-now .line-break { display: none; }
+.overlay-now .punct { white-space: pre; }
+.overlay-now .word .hz, .overlay-now .punct { font-size: var(--ov-size); }
+.panel:is([data-script="latin"], [data-script="ko"]) .overlay-now { --ov-size: 24px; }
+.overlay-now .word .py { font-size: 11px; white-space: nowrap; }
+.overlay-now .en { align-items: center; text-align: center; font-size: 15px; max-width: 100%; }
+.overlay-now .en-text { display: block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Hover and selection on the neutral backing: soft white rather than the peach tint. */
+.overlay-now .word:hover { background: rgba(255, 255, 255, 0.12); }
+.overlay-now .word[aria-pressed="true"] { background: rgba(255, 255, 255, 0.16); }
 .overlay-now .notice { text-align: center; }
 
 /* Pinyin / furigana switch: out of the way until you hover the line. */
