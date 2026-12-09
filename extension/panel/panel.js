@@ -130,6 +130,7 @@ function applySettings() {
   if (!OVERLAY) renderOtherSites();
   renderEnglish();
   fitOverlayLine();
+  fitSidebarLine();
 }
 
 // ================================================================ language engines
@@ -568,6 +569,23 @@ function fitOverlayLine() {
     now.style.setProperty('--ov-size', `${size}px`);
   }
 }
+// Sidebar: the line box has a fixed height; shrink a line that doesn't fit.
+function fitSidebarLine() {
+  if (OVERLAY) return;
+  const line = document.getElementById('line');
+  if (!line) return;
+  line.style.removeProperty('--line-scale');
+  if (!line.clientHeight) return; // hidden (Saved tab): fitted again when shown
+  let scale = 1;
+  while (line.scrollHeight > line.clientHeight + 1 && scale > 0.5) {
+    scale -= 0.05;
+    line.style.setProperty('--line-scale', scale.toFixed(2));
+  }
+}
+if (!OVERLAY) {
+  window.addEventListener('resize', () => fitSidebarLine());
+  document.fonts.addEventListener('loadingdone', () => fitSidebarLine());
+}
 // Overlay: show the reading switch while the mouse moves over the video (the bridge
 // forwards mouse movement from the Netflix page) or over this frame.
 function nudgeOverlayTools() {
@@ -709,6 +727,7 @@ function renderLine() {
       box.replaceChildren(...nodes);
     }
     fitOverlayLine();
+    fitSidebarLine();
   }
   renderEnglish();
   renderNotice();
