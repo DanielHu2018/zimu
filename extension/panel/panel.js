@@ -7,6 +7,7 @@ import { SPEEDS, nextSpeed, speedLabel, createAutoPauseState, noteSeek, autoPaus
 import { pickVoice } from '../lib/speech.js';
 import { EVERY, nextKind, makeQuestion, availableKinds, isRight, shuffle } from '../lib/quiz.js';
 import { bump, streak, lastDays, accuracy } from '../lib/stats.js';
+import { mergeSaved } from '../lib/sync.js';
 import { dueItems, dueCount, schedule, previewIntervals, intervalLabel, nextDue, GRADES } from '../lib/review.js';
 import { platform, isDemo, MODE } from './platform.js';
 import { createPackStore } from './packs.js';
@@ -153,7 +154,8 @@ platform.onStorageChanged((changes) => {
 });
 
 function applySettings() {
-  const theme = S.settings.theme === 'dark' ? 'dark' : 'light';
+  const sysDark = typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches;
+  const theme = S.settings.theme === 'system' ? (sysDark ? 'dark' : 'light') : S.settings.theme === 'dark' ? 'dark' : 'light';
   document.documentElement.dataset.theme = theme;
   const other = theme === 'dark' ? 'light' : 'dark';
   $('themeBtn').setAttribute('aria-label', `Switch to ${other} theme`);
@@ -1346,7 +1348,7 @@ const selWord = () => (S.sel ? (S.sel.card ? S.sel.card.headword : S.sel.seg.tex
 // shared through storage ("quiz") so the sidebar and the on-video line show the same one and
 // either can answer; only one view runs it (the on-video line when it's on, else the sidebar).
 // Demo previews can ask more often (?demo&quizEvery=1) since the demo episode is short.
-const QUIZ_EVERY = (isDemo && Number(new URLSearchParams(location.search).get('quizEvery'))) || EVERY;
+function quizEvery() { return (isDemo && Number(new URLSearchParams(location.search).get('quizEvery'))) || Number(S.settings.quizEvery) || EVERY; }
 function quizRunner() { return !!S.settings.quiz && (OVERLAY ? !!S.settings.overlay : !S.settings.overlay); }
 function quizHere() { return !!(S.quiz && S.quiz.movie === (S.movieId || '') && S.cues[S.quiz.i] && S.cues[S.quiz.i].text === S.quiz.text); }
 /** What the line should hide right now: 'listening', 'gap' or ''. */
@@ -1394,7 +1396,7 @@ function maybeStartQuiz(idx) {
   if (S.ep || Date.now() - S.epQuizAt < 120000) return; // an episode quiz is playing its clips
   if (quizHere()) return;
   S.quizCount++;
-  if (S.quizCount < QUIZ_EVERY) return;
+  if (S.quizCount < quizEvery()) return;
   const c = S.cues[idx];
   const line = { text: c.text.replace(/\n/g, ' '), english: overlappingText(S.enCues, c.start, c.end) };
   const segs = segmentsFor({ text: c.text, start: c.start, end: c.end, index: idx });
@@ -1451,7 +1453,7 @@ function replayQuizLine() {
 function toggleQuizMode() {
   S.settings.quiz = !S.settings.quiz;
   saveSettings();
-  S.quizCount = QUIZ_EVERY - 1; // first check on the next line
+  S.quizCount = quizEvery() - 1; // first check on the next line
   if (!S.settings.quiz && quizHere()) setQuiz(null);
   renderStudy();
 }
@@ -1650,7 +1652,9 @@ function stepEpClip() {
 // ---------------------------------------------------------------- known words
 // Known words are stored per language as { headword: [spellings] } (older data: a flat list).
 function knownEntries(lang) {
-  const v = S.known[lang];
+  return knownEntriesOf(S.known[lang]);
+}
+function knownEntriesOf(v) {
   if (Array.isArray(v)) return Object.fromEntries(v.map((f) => [f, [f]]));
   return v && typeof v === 'object' ? v : {};
 }
@@ -1810,6 +1814,7 @@ const TOUR_STEPS = [
   { target: () => q1('.transcript'), title: 'The whole script', text: 'Every line of the episode. Tap one to jump there. “Quiz this episode” tests you on what you’ve watched so far.' },
   { target: () => q1('#viewProgress .progress'), title: 'Your progress', text: 'Your streak, quiz scores and how many words you know. I keep count for you.', before: showTab('progress') },
   { target: () => q1('#viewSaved .page-head'), title: 'Saved words', text: 'Everything you save lands here. Review turns them into flashcards, and I’ll put a number on the toolbar icon when some are due.', before: showTab('saved') },
+  { target: () => $('settingsBtn'), title: 'Settings', text: 'The gear has your settings: theme, how often the quiz asks, syncing, and backups of everything.' },
   { target: () => $('keysBtn'), title: 'Shortcuts', text: 'Press ? any time for the keyboard shortcuts. You can watch this tour again from there, too.', before: showTab('lines') },
   { title: 'That’s everything!', text: 'Happy watching. I’ll be right here whenever you tap a word.', done: 'Let’s go' },
 ];
@@ -2122,6 +2127,7 @@ async function importCsv(file) {
 function syncNote(n) {
   const st = S.syncStatus;
   if (!n || !st) return 'by language and type';
+  if (st.off) return 'by language and type';
   if (st.error) return 'not syncing right now';
   if (st.synced < st.total) return `newest ${st.synced} synced (sync space is full)`;
   return 'synced';
@@ -2214,8 +2220,9 @@ $('reviewSpeak').addEventListener('click', () => {
   const lang = it && (langById(it.lang || 'zh') || langById('zh'));
   if (it) speak(it.word, $('reviewSpeak'), 0.9, pickVoice(voices, lang.tts));
 });
+if (typeof matchMedia === 'function') matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (S.settings.theme === 'system') applySettings(); });
 $('themeBtn').addEventListener('click', () => {
-  S.settings.theme = S.settings.theme === 'dark' ? 'light' : 'dark';
+  S.settings.theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
   applySettings();
   saveSettings();
 });
@@ -2303,6 +2310,120 @@ function showKeys() {
   motion(d, [{ opacity: 0, transform: 'translateY(6px) scale(0.98)' }, { opacity: 1, transform: 'none' }], 180);
 }
 $('keysBtn').addEventListener('click', showKeys);
+
+// ---------------------------------------------------------------- settings
+function showSettings() {
+  const d = $('settingsDlg');
+  if (!d.showModal || d.open) return;
+  renderSettings();
+  d.showModal();
+  d.focus();
+  motion(d, [{ opacity: 0, transform: 'translateY(6px) scale(0.98)' }, { opacity: 1, transform: 'none' }], 180);
+}
+function renderSettings() {
+  const pick = (id, v) => { for (const b of $(id).querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.v === String(v))); };
+  pick('setTheme', S.settings.theme || 'light');
+  pick('setQuizEvery', S.settings.quizEvery || EVERY);
+  $('setBadge').setAttribute('aria-pressed', String(S.settings.badge !== false));
+  $('setSync').setAttribute('aria-pressed', String(S.settings.sync !== false));
+  const st = S.syncStatus;
+  $('setSyncNote').textContent = S.settings.sync === false ? 'Off: saved words, known words and progress stay on this computer.'
+    : st && st.error ? 'Not syncing right now.' : 'Saved words, known words and progress follow your Chrome profile.';
+}
+function setSetting(key, value) {
+  S.settings[key] = value;
+  applySettings();
+  saveSettings();
+  renderSettings();
+}
+for (const [id, key] of [['setTheme', 'theme'], ['setQuizEvery', 'quizEvery']]) {
+  $(id).addEventListener('click', (e) => {
+    const b = e.target.closest && e.target.closest('button');
+    if (b) setSetting(key, key === 'quizEvery' ? Number(b.dataset.v) : b.dataset.v);
+  });
+}
+$('setBadge').addEventListener('click', () => setSetting('badge', S.settings.badge === false));
+$('setSync').addEventListener('click', () => setSetting('sync', S.settings.sync === false));
+$('settingsBtn').addEventListener('click', showSettings);
+$('settingsClose').addEventListener('click', () => $('settingsDlg').close());
+$('settingsDlg').addEventListener('click', (e) => {
+  const r = $('settingsDlg').getBoundingClientRect();
+  if (e.target === $('settingsDlg') && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) $('settingsDlg').close();
+});
+$('setKeysBtn').addEventListener('click', () => { $('settingsDlg').close(); showKeys(); });
+$('setTourBtn').addEventListener('click', () => { $('settingsDlg').close(); startTour(); });
+
+function dataNote(text) {
+  $('dataNote').textContent = text;
+  clearTimeout(dataNote.timer);
+  dataNote.timer = setTimeout(() => { $('dataNote').textContent = ''; }, 5000);
+}
+// Destructive buttons ask for a second click instead of a browser confirm() dialog.
+function confirmClick(btn, label, action) {
+  if (btn.classList.contains('confirm')) {
+    clearTimeout(btn.zimuTimer);
+    btn.classList.remove('confirm');
+    btn.textContent = label;
+    action();
+    return;
+  }
+  btn.classList.add('confirm');
+  btn.textContent = 'Click again to confirm';
+  btn.zimuTimer = setTimeout(() => { btn.classList.remove('confirm'); btn.textContent = label; }, 4000);
+}
+$('resetProgressBtn').addEventListener('click', (e) => confirmClick(e.currentTarget, 'Reset progress', () => {
+  S.stats = null;
+  platform.storageSet({ stats: { days: {} } });
+  dataNote('Progress reset.');
+}));
+$('clearKnownBtn').addEventListener('click', (e) => confirmClick(e.currentTarget, 'Clear known words', () => {
+  S.known = {};
+  knownCache = null;
+  platform.storageSet({ known: {}, knownGone: {}, knownClearedAt: Date.now() });
+  applyWordMarks();
+  dataNote('Known words cleared.');
+}));
+$('backupBtn').addEventListener('click', async () => {
+  const data = await platform.storageGet(['saved', 'known', 'stats', 'settings']);
+  const blob = new Blob([JSON.stringify({ app: 'zimu', version: 1, exportedAt: new Date().toISOString(), ...data }, null, 1)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = el('a');
+  a.href = url;
+  a.download = `zimu-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+  dataNote('Backup downloaded.');
+});
+$('restoreBtn').addEventListener('click', () => $('restoreFile').click());
+$('restoreFile').addEventListener('change', async (e) => {
+  const f = e.target.files && e.target.files[0];
+  e.target.value = '';
+  if (!f) return;
+  try {
+    const data = JSON.parse(await f.text());
+    if (!data || data.app !== 'zimu') throw new Error('not a Zìmù backup');
+    // Merge rather than replace: nothing on this computer is lost.
+    const cur = await platform.storageGet(['saved', 'known', 'stats']);
+    const saved = mergeSaved(cur.saved || [], data.saved || []);
+    const known = { ...(cur.known || {}) };
+    for (const [lang, v] of Object.entries(data.known || {})) {
+      const mine = knownEntriesOf(known[lang]);
+      known[lang] = { ...knownEntriesOf(v), ...mine };
+    }
+    const days = { ...((cur.stats && cur.stats.days) || {}) };
+    for (const [k, d] of Object.entries((data.stats && data.stats.days) || {})) {
+      const m = { ...(days[k] || {}) };
+      for (const [f2, n] of Object.entries(d)) m[f2] = Math.max(m[f2] || 0, n || 0);
+      days[k] = m;
+    }
+    await platform.storageSet({ saved, known, stats: { days } });
+    dataNote(`Restored: ${saved.length} saved words, ${Object.values(known).reduce((n, v) => n + Object.keys(knownEntriesOf(v)).length, 0)} known words.`);
+  } catch (err) {
+    dataNote(`Couldn’t restore: ${err && err.message ? err.message : err}`);
+  }
+});
 $('tourBtn').addEventListener('click', startTour);
 $('keysClose').addEventListener('click', () => $('keysDlg').close());
 $('keysDlg').addEventListener('click', (e) => {
@@ -2353,6 +2474,7 @@ document.addEventListener('keydown', (e) => {
     if (g && S.review.shown) { e.preventDefault(); gradeReview(g); return; }
     if (e.key === ' ') { e.preventDefault(); return; }
   }
+  if ($('settingsDlg').open) return; // Esc closes it natively
   if ($('keysDlg').open) { if (e.key === '?') { e.preventDefault(); $('keysDlg').close(); } return; } // Esc closes it natively
   if (e.key === '?' && !OVERLAY) { e.preventDefault(); showKeys(); return; }
   if (e.key === 'Escape') { if (S.sel) { e.preventDefault(); closeCard(); } return; }

@@ -33,6 +33,7 @@
       <button class="tab" role="tab" id="tabProgress" aria-selected="false" aria-controls="viewProgress">Progress</button>
       <button class="tab" role="tab" id="tabSaved" aria-selected="false" aria-controls="viewSaved">Saved 0</button>
     </div>
+    <button class="gear-btn" id="settingsBtn" aria-label="Settings" title="Settings"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
   </header>
 
   <!-- ===== Not connected ===== -->
@@ -200,6 +201,49 @@
       </section>
     </div>
   </div>
+
+  <!-- ===== Settings ===== -->
+  <dialog class="keys settings" id="settingsDlg" aria-labelledby="settingsTitle" tabindex="-1">
+    <div class="keys-head">
+      <h2 class="keys-title" id="settingsTitle">Settings</h2>
+      <button class="close" id="settingsClose" aria-label="Close"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+    </div>
+    <section class="set-group">
+      <h3>Look</h3>
+      <div class="set-row"><span>Theme</span><div class="seg" id="setTheme" role="group"><button data-v="light" aria-pressed="false">Light</button><button data-v="dark" aria-pressed="false">Dark</button><button data-v="system" aria-pressed="false">System</button></div></div>
+    </section>
+    <section class="set-group">
+      <h3>Quiz</h3>
+      <div class="set-row"><span>Ask about every</span><div class="seg" id="setQuizEvery" role="group"><button data-v="3" aria-pressed="false">3</button><button data-v="5" aria-pressed="false">5</button><button data-v="8" aria-pressed="false">8</button><button data-v="12" aria-pressed="false">12</button></div></div>
+      <div class="set-note">lines while Quiz is on</div>
+    </section>
+    <section class="set-group">
+      <h3>Review &amp; sync</h3>
+      <div class="set-row"><button class="switch-btn set-switch" id="setBadge" aria-pressed="false">Due count on the toolbar icon <span class="switch" aria-hidden="true"></span></button></div>
+      <div class="set-row"><button class="switch-btn set-switch" id="setSync" aria-pressed="false">Sync across my Chrome browsers <span class="switch" aria-hidden="true"></span></button></div>
+      <div class="set-note" id="setSyncNote"></div>
+    </section>
+    <section class="set-group">
+      <h3>Your data</h3>
+      <div class="set-buttons">
+        <button class="set-btn" id="backupBtn">Back up everything</button>
+        <button class="set-btn" id="restoreBtn">Restore a backup</button>
+        <input type="file" id="restoreFile" accept=".json,application/json" hidden>
+      </div>
+      <div class="set-buttons">
+        <button class="set-btn danger" id="resetProgressBtn">Reset progress</button>
+        <button class="set-btn danger" id="clearKnownBtn">Clear known words</button>
+      </div>
+      <div class="set-note" id="dataNote"></div>
+    </section>
+    <section class="set-group">
+      <h3>Help</h3>
+      <div class="set-buttons">
+        <button class="set-btn" id="setKeysBtn">Keyboard shortcuts</button>
+        <button class="set-btn" id="setTourBtn">The tiger’s tour</button>
+      </div>
+    </section>
+  </dialog>
 
   <!-- ===== Keyboard shortcuts ===== -->
   <dialog class="keys" id="keysDlg" aria-labelledby="keysTitle" tabindex="-1">

@@ -54,7 +54,11 @@ function scheduleSync(delay = 1500) {
 }
 
 async function syncSaved() {
-  const local = await chrome.storage.local.get(['saved', 'savedGone']);
+  const local = await chrome.storage.local.get(['saved', 'savedGone', 'settings']);
+  if (local.settings && local.settings.sync === false) {
+    await chrome.storage.local.set({ syncStatus: { synced: 0, total: (local.saved || []).length, error: '', off: true } });
+    return;
+  }
   const remote = unpackSync(await chrome.storage.sync.get(null));
   const localSaved = Array.isArray(local.saved) ? local.saved : [];
   const gone = mergeGone(local.savedGone || {}, remote.gone);
@@ -95,6 +99,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
     scheduleSync();
   }
   if (area === 'sync' && Object.keys(changes).some((k) => k.startsWith(PREFIX))) scheduleSync();
+  if (area === 'local' && changes.settings && (changes.settings.oldValue || {}).sync !== (changes.settings.newValue || {}).sync) scheduleSync(0);
 });
 chrome.runtime.onStartup.addListener(() => scheduleSync(0));
 chrome.runtime.onInstalled.addListener(() => scheduleSync(0));
@@ -104,14 +109,14 @@ scheduleSync(3000);
 // The toolbar icon shows how many saved words are due for review (like an unread count).
 // Recounted when saved words change and every 30 minutes, as words come due over time.
 async function updateBadge() {
-  const { saved } = await chrome.storage.local.get('saved');
-  const n = dueCount(Array.isArray(saved) ? saved : []);
+  const { saved, settings } = await chrome.storage.local.get(['saved', 'settings']);
+  const n = settings && settings.badge === false ? 0 : dueCount(Array.isArray(saved) ? saved : []);
   await chrome.action.setBadgeText({ text: n ? (n > 99 ? '99+' : String(n)) : '' });
   await chrome.action.setBadgeBackgroundColor({ color: '#E9853A' });
   if (chrome.action.setBadgeTextColor) await chrome.action.setBadgeTextColor({ color: '#2B211A' });
   await chrome.action.setTitle({ title: n ? `Open Zìmù: ${n} ${n === 1 ? 'word' : 'words'} to review` : 'Open Zìmù' });
 }
-chrome.storage.onChanged.addListener((changes, area) => { if (area === 'local' && changes.saved) updateBadge().catch(() => {}); });
+chrome.storage.onChanged.addListener((changes, area) => { if (area === 'local' && (changes.saved || changes.settings)) updateBadge().catch(() => {}); });
 chrome.alarms.create('zimu-badge', { periodInMinutes: 30 });
 chrome.alarms.onAlarm.addListener((a) => { if (a.name === 'zimu-badge') updateBadge().catch(() => {}); });
 chrome.runtime.onStartup.addListener(() => updateBadge().catch(() => {}));
