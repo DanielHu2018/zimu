@@ -133,7 +133,7 @@
       frame.title = 'Zìmù';
       frame.setAttribute('allowtransparency', 'true');
       Object.assign(frame.style, {
-        position: 'fixed', left: '50%', bottom: '11%', transform: 'translateX(-50%)',
+        position: 'fixed', left: '50%', bottom: '4%', transform: 'translateX(-50%)',
         width: 'min(92vw, 1100px)', height: '0px', border: '0', margin: '0', padding: '0',
         background: 'transparent', colorScheme: 'normal', zIndex: '2147483647', display: 'block',
       });
