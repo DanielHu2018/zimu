@@ -240,3 +240,16 @@ button { cursor: pointer; }
 .saved-lang { display: flex; justify-content: space-between; align-items: baseline; margin: 2px 6px 0; font-size: 16px; font-weight: 800; }
 .saved-cat { display: flex; gap: 6px; align-items: baseline; margin: 4px 6px -2px; font-size: 12px; font-weight: 800; color: var(--muted); }
 .saved-lang span, .saved-cat span { font-size: 12px; font-weight: 600; color: var(--dim); }
+
+/* Transcript: the translation sits under each line, or beside it when the panel is wide.
+   It follows the English-line setting (blurred until hover, shown, or off). */
+.rows { container-type: inline-size; }
+.row-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.row-en { font-family: Nunito, system-ui, sans-serif; font-size: 13px; line-height: 1.4; font-weight: 400; color: var(--dim); }
+.row[aria-current="true"] .row-en { color: var(--muted); }
+.rows[data-en="off"] .row-en { display: none; }
+.rows[data-en="blurred"] .row-en { filter: blur(4px); transition: filter 0.15s; }
+.rows[data-en="blurred"] .row:is(:hover, :focus-visible) .row-en { filter: none; }
+@container (min-width: 520px) {
+  .row-text { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: baseline; }
+}

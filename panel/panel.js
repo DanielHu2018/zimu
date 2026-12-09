@@ -115,6 +115,7 @@ function applySettings() {
   $('pinyinBtn').setAttribute('aria-pressed', String(!!S.settings.pinyin));
   $('now').classList.toggle('show-pinyin', !!S.settings.pinyin && !!reading);
   $('enSel').value = S.settings.english;
+  $('rows').dataset.en = S.settings.english; // transcript translations follow the English-line setting
   $('overlayBtn').setAttribute('aria-pressed', String(!!S.settings.overlay));
   renderEnglish();
   fitOverlayLine();
@@ -455,6 +456,7 @@ async function loadSubtitles() {
       S.enStatus = 'ok';
       S.lineKey = null;
       renderLine();
+      renderTranscript();
     }).catch((err) => {
       if (S.movieId !== movieId) return;
       console.warn('[Zìmù] English subtitles failed to load', err);
@@ -725,6 +727,14 @@ function transcriptRows() {
   return S.trackId === DOM_TRACK ? S.domRows : S.cues;
 }
 
+/** English for a transcript row: the English cues overlapping it (or at its time in fallback mode). */
+function transcriptEnglish(c, dom) {
+  if (!S.enCues.length) return '';
+  if (!dom) return overlappingText(S.enCues, c.start, c.end);
+  const i = cueIndexAt(S.enCues, c.start);
+  return i >= 0 && c.start < S.enCues[i].end + 1.5 ? S.enCues[i].text.replace(/\n/g, ' ') : '';
+}
+
 function renderTranscript() {
   const rows = transcriptRows();
   const dom = S.trackId === DOM_TRACK;
@@ -734,7 +744,11 @@ function renderTranscript() {
     r.dataset.i = i;
     if (dom) r.disabled = true;
     else r.addEventListener('click', () => seekTo(c.start));
-    r.append(el('span', 'row-time', formatTime(c.start)), el('span', 'row-zh', c.text.replace(/\n/g, ' ')));
+    const text = el('span', 'row-text');
+    text.append(el('span', 'row-zh', c.text.replace(/\n/g, ' ')));
+    const en = transcriptEnglish(c, dom);
+    if (en) text.append(el('span', 'row-en', en));
+    r.append(el('span', 'row-time', formatTime(c.start)), text);
     return r;
   }));
   S.renderedCur = null;
