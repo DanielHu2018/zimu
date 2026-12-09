@@ -111,8 +111,40 @@ button { cursor: pointer; }
 .controls { display: flex; align-items: center; justify-content: center; gap: 14px; padding-top: 2px; }
 .ctl { width: 44px; height: 44px; border-radius: 50%; border: 0; background: var(--raised); color: var(--muted); display: flex; align-items: center; justify-content: center; }
 .ctl.play { width: 54px; height: 54px; background: var(--acc); color: var(--on-acc); }
-.study { display: flex; align-items: center; justify-content: center; gap: 8px; }
-.chip { flex: none; display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--raised); color: var(--muted); font-size: 12px; font-weight: 700; white-space: nowrap; }
+.study { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px; }
+.study-group { display: flex; align-items: center; gap: 6px; }
+.quiz-chip-score { font-variant-numeric: tabular-nums; opacity: 0.8; }
+.quiz-chip-score:not(:empty) { margin-left: 2px; }
+
+/* Live quiz: question area in the subtitle box */
+.quiz { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 18px; background: var(--raised); }
+.quiz[hidden] { display: none; }
+.quiz-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.quiz-title { font-size: 11px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--acc-text); }
+.quiz-score { font-size: 11px; font-weight: 700; color: var(--dim); font-variant-numeric: tabular-nums; }
+.quiz-ask { font-size: 14px; font-weight: 800; }
+.quiz-choices { display: grid; gap: 6px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.quiz-choices.quiz-meaning { grid-template-columns: 1fr; }
+.quiz-choice { display: flex; align-items: center; gap: 8px; text-align: left; border: 0; border-radius: 14px; background: var(--surf); color: var(--text); padding: 8px 10px; font-size: 13px; font-weight: 600; line-height: 1.35; transition: background-color 0.15s ease; }
+.quiz-choice:hover { background: var(--tint); }
+.quiz-choice kbd, .quiz-continue kbd { flex: none; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px; display: flex; align-items: center; justify-content: center; font: 800 11px Nunito, system-ui, sans-serif; }
+.quiz-choice kbd { background: var(--raised); color: var(--dim); }
+.quiz-word { font-family: 'Noto Serif SC', serif; font-size: 18px; font-weight: 700; }
+.quiz-hint { font-size: 11px; font-weight: 600; color: var(--dim); }
+.quiz-result { font-size: 14px; font-weight: 700; color: var(--muted); }
+.quiz-result.right { color: var(--acc-text); }
+.quiz-result::before { content: "✗  "; }
+.quiz-result.right::before { content: "✓  "; }
+.quiz-continue { align-self: flex-start; display: flex; align-items: center; gap: 8px; border: 0; border-radius: 999px; background: var(--acc); color: var(--on-acc); height: 34px; padding: 0 8px 0 14px; font-size: 13px; font-weight: 800; }
+.quiz-continue kbd { background: rgba(255, 255, 255, 0.35); }
+.quiz-listen { font-size: 14px; font-weight: 700; color: var(--dim); }
+/* Fill the gap: the word is a blank while the line plays */
+.word.gap { cursor: default; }
+.word.gap .hz { color: transparent; border-bottom: 2px dashed var(--acc); min-width: 1.6em; text-decoration: none; }
+.word.gap .py { visibility: hidden; }
+.word.gap-done { background: var(--tint); }
+.word.gap-done .hz { color: var(--acc-text); }
+.chip { flex: none; display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 11px; border: 0; border-radius: 999px; background: var(--raised); color: var(--muted); font-size: 12px; font-weight: 700; white-space: nowrap; }
 .chip[aria-pressed="true"], .chip.on { background: var(--tint); color: var(--acc-text); }
 .chip:disabled { opacity: 0.45; cursor: default; }
 .chip, .save, .ctl { transition: background-color 0.18s ease, color 0.18s ease; }
@@ -308,13 +340,13 @@ button { cursor: pointer; }
 /* Languages: the subtitle font follows the language of the current track
    (data-script on .panel and on each saved card). Same sizes as the Chinese design. */
 #cardNotes, #cardExtras { display: flex; flex-direction: column; gap: 4px; }
-.panel[data-script="yue"] :is(.word, .punct, .card-hz, .char-hz, .row-zh, .also-word .zh),
+.panel[data-script="yue"] :is(.word, .punct, .card-hz, .char-hz, .row-zh, .also-word .zh, .quiz-word),
 .saved[data-script="yue"] :is(.saved-hz, .saved-sentence) { font-family: 'Noto Serif HK', 'Noto Serif SC', serif; }
-.panel[data-script="ja"] :is(.word, .punct, .card-hz, .char-hz, .row-zh, .also-word .zh),
+.panel[data-script="ja"] :is(.word, .punct, .card-hz, .char-hz, .row-zh, .also-word .zh, .quiz-word),
 .saved[data-script="ja"] :is(.saved-hz, .saved-sentence) { font-family: 'Noto Serif JP', 'Noto Serif SC', serif; }
-.panel[data-script="ko"] :is(.word, .punct, .card-hz, .char-hz, .row-zh, .also-word .zh),
+.panel[data-script="ko"] :is(.word, .punct, .card-hz, .char-hz, .row-zh, .also-word .zh, .quiz-word),
 .saved[data-script="ko"] :is(.saved-hz, .saved-sentence) { font-family: 'Noto Serif KR', serif; }
-.panel[data-script="latin"] :is(.word, .punct, .card-hz, .char-hz, .row-zh, .also-word .zh),
+.panel[data-script="latin"] :is(.word, .punct, .card-hz, .char-hz, .row-zh, .also-word .zh, .quiz-word),
 .saved[data-script="latin"] :is(.saved-hz, .saved-sentence) { font-family: 'Noto Serif', Georgia, serif; }
 /* Space-separated scripts read better a little smaller, with the word gap kept. */
 .panel:is([data-script="latin"], [data-script="ko"]) .word .hz { font-size: 24px; }

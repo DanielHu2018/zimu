@@ -5,6 +5,7 @@ import { CATEGORIES, guessFromDefs } from '../lib/langs/category.js';
 import { savedFromCsv } from '../lib/csv.js';
 import { SPEEDS, nextSpeed, speedLabel, createAutoPauseState, noteSeek, autoPauseStep } from '../lib/playback.js';
 import { pickVoice } from '../lib/speech.js';
+import { EVERY, CAUGHT, nextKind, makeQuestion, availableKinds, isRight } from '../lib/quiz.js';
 import { dueItems, dueCount, schedule, previewIntervals, intervalLabel, nextDue, GRADES } from '../lib/review.js';
 import { platform, isDemo, MODE } from './platform.js';
 import { createPackStore } from './packs.js';
@@ -72,6 +73,10 @@ const S = {
   pauseSentAt: 0,
   rate: 1,
   replayIdx: -1, // cue being replayed (Replay button lit until it ends)
+  quiz: null, // live check: { movie, i, kind, q, phase: playing|asking|answered, answer, right }
+  quizScore: null, // { movie, right, total }
+  quizCount: 0, // lines since the last check (only the view running the quiz counts)
+  quizLastKind: null,
   autoPause: false, // sidebar only, so the on-video line doesn't pause twice
   autoPauseSt: createAutoPauseState(),
   // ui
@@ -92,7 +97,8 @@ const S = {
 
 // ================================================================ storage
 async function loadStorage() {
-  const got = await platform.storageGet(['settings', 'saved', 'syncStatus', 'known']);
+  const got = await platform.storageGet(['settings', 'saved', 'syncStatus', 'known', 'quiz']);
+  if (got.quiz) { S.quiz = got.quiz.live || null; S.quizScore = got.quiz.score || null; }
   S.known = got.known && typeof got.known === 'object' ? got.known : {};
   S.syncStatus = got.syncStatus || null;
   S.settings = { ...S.settings, ...(got.settings || {}) };
@@ -114,6 +120,12 @@ platform.onStorageChanged((changes) => {
       const next = defaultTrackId();
       if (next !== S.trackId) { S.trackId = next; S.trackAuto = false; S.sel = null; loadSubtitles(); }
     }
+  }
+  if (changes.quiz) {
+    const v = changes.quiz.newValue || {};
+    S.quiz = v.live || null;
+    S.quizScore = v.score || null;
+    renderQuizAll();
   }
   if (changes.known) { S.known = changes.known.newValue || {}; knownCache = null; applyWordMarks(); renderKnownBtn(); }
   if (changes.syncStatus) { S.syncStatus = changes.syncStatus.newValue || null; renderSaved(); }
@@ -338,6 +350,7 @@ function onTime(msg) {
   const rate = Number(msg.rate);
   if (Number.isFinite(rate) && rate > 0 && rate !== S.rate) { S.rate = rate; renderStudy(); }
   renderTime();
+  stepQuiz();
   updateCurrent();
   if (S.trackId === DOM_TRACK) renderEnglish(); // fallback mode: English follows the clock
   checkReplayDone();
@@ -543,9 +556,11 @@ function currentLine() {
   if (S.trackId === DOM_TRACK) {
     return S.domText ? { text: S.domText, start: null, end: null, index: -1 } : null;
   }
-  if (S.cur < 0 || !S.cues[S.cur]) return null;
-  const c = S.cues[S.cur];
-  return { text: c.text, start: c.start, end: c.end, index: S.cur };
+  const held = quizHere() && S.quiz.phase !== 'playing' ? S.quiz.i : -1;
+  const idx = held >= 0 ? held : S.cur;
+  if (idx < 0 || !S.cues[idx]) return null;
+  const c = S.cues[idx];
+  return { text: c.text, start: c.start, end: c.end, index: idx };
 }
 
 function updateCurrent() {
@@ -553,6 +568,7 @@ function updateCurrent() {
   const idx = cueIndexAt(S.cues, S.t + 0.001);
   if (idx === S.cur) return;
   S.cur = idx;
+  maybeStartQuiz(idx);
   renderLine();
   renderTranscriptCurrent();
 }
@@ -728,7 +744,7 @@ const sameSeg = (a, b) => a && b && a.start === b.start && a.text === b.text;
 
 function renderLine() {
   const line = currentLine();
-  const key = `${line ? line.text : ''}|${line ? line.index : ''}|${S.engine ? S.engine.id : ''}`;
+  const key = `${line ? line.text : ''}|${line ? line.index : ''}|${S.engine ? S.engine.id : ''}|${quizMaskKey(line)}`;
   let boxFrom = null;
   if (key !== S.lineKey) {
     const newLine = !line || line.text !== S.lastLineText || line.index !== S.lastLineIndex;
@@ -739,16 +755,24 @@ function renderLine() {
     S.lastLineText = line ? line.text : '';
     S.lastLineIndex = line ? line.index : null;
     const box = $('line');
+    const mask = quizMask(line);
     if (!line) {
       const waiting = S.cues.length ? 'The first line will show up here.' : '';
       box.replaceChildren(...(waiting ? [el('div', 'line-empty', waiting)] : []));
+    } else if (mask === 'listening') {
+      box.replaceChildren(el('div', 'quiz-listen', 'Listen closely: the line is hidden'));
     } else if (!S.engine) {
       box.replaceChildren(el('span', 'punct', line.text));
     } else {
       const nodes = [];
-      for (const seg of segmentsFor(line)) {
+      const segs = segmentsFor(line);
+      for (const [si, seg] of segs.entries()) {
         if (seg.word) {
           const b = el('button', 'word');
+          if (S.quiz && quizHere() && S.quiz.kind === 'gap' && S.quiz.q.gap === si && S.quiz.i === line.index) {
+            if (mask === 'gap') { b.classList.add('gap'); b.disabled = true; b.setAttribute('aria-label', 'missing word'); }
+            else b.classList.add('gap-done', S.quiz.right ? 'right' : 'wrong');
+          }
           const selected = S.sel && S.sel.sentence === line.text && sameSeg(S.sel.seg, seg);
           b.setAttribute('aria-pressed', String(!!selected));
           b.append(el('span', 'py', seg.reading || ''), el('span', 'hz', seg.text));
@@ -778,6 +802,7 @@ function renderLine() {
   renderEnglish();
   renderNotice();
   renderSpeakBtn();
+  renderQuiz();
   if (boxFrom) easeOverlayBox(boxFrom);
 }
 
@@ -831,6 +856,7 @@ function renderEnglish() {
   const mode = S.settings.english;
   const text = englishText();
   const btn = $('enBtn');
+  if (quizMask(currentLine())) { btn.hidden = true; return; } // no hints until the check is answered
   const status = mode !== 'off' && !text && currentLine() ? EN_STATUS_TEXT[S.enStatus] : '';
   btn.hidden = mode === 'off' || (!text && !status);
   btn.disabled = !text;
@@ -853,6 +879,9 @@ function renderControls() {
 
 function renderStudy() {
   $('autoPauseBtn').setAttribute('aria-pressed', String(S.autoPause));
+  $('quizBtn').setAttribute('aria-pressed', String(!!S.settings.quiz));
+  const sc = S.quizScore && S.quizScore.movie === (S.movieId || '') ? S.quizScore : null;
+  $('quizScore').textContent = S.settings.quiz && sc && sc.total ? `${sc.right}/${sc.total}` : '';
   if (OVERLAY) return; // the on-video line has no study controls
   const label = speedLabel(S.rate);
   $('speedLabel').textContent = label;
@@ -1270,6 +1299,167 @@ function isSaved(word, sentence) {
 
 const selWord = () => (S.sel ? (S.sel.card ? S.sel.card.headword : S.sel.seg.text) : '');
 
+// ---------------------------------------------------------------- live quiz
+// While "Quiz" is on, about every EVERY-th line becomes a check (lib/quiz.js). The check is
+// shared through storage ("quiz") so the sidebar and the on-video line show the same one and
+// either can answer; only one view runs it (the on-video line when it's on, else the sidebar).
+// Demo previews can ask more often (?demo&quizEvery=1) since the demo episode is short.
+const QUIZ_EVERY = (isDemo && Number(new URLSearchParams(location.search).get('quizEvery'))) || EVERY;
+function quizRunner() { return !!S.settings.quiz && (OVERLAY ? !!S.settings.overlay : !S.settings.overlay); }
+function quizHere() { return !!(S.quiz && S.quiz.movie === (S.movieId || '') && S.cues[S.quiz.i] && S.cues[S.quiz.i].text === S.quiz.text); }
+/** What the line should hide right now: 'listening', 'gap' or ''. */
+function quizMask(line) {
+  if (!line || !quizHere() || S.quiz.i !== line.index || S.quiz.phase === 'answered') return '';
+  return S.quiz.kind === 'meaning' ? 'meaning' : S.quiz.kind;
+}
+function quizMaskKey(line) { return quizHere() && line && S.quiz.i === line.index ? `${S.quiz.kind}:${S.quiz.phase}` : ''; }
+
+function setQuiz(live, score = S.quizScore) {
+  S.quiz = live;
+  S.quizScore = score;
+  platform.storageSet({ quiz: { live, score } });
+  renderQuizAll();
+}
+function renderQuizAll() {
+  S.lineKey = null; // masks changed: rebuild the line
+  renderLine(); // also renders the question area
+  renderStudy();
+}
+
+// Words and English lines from the episode to build wrong answers from.
+function quizPools(idx) {
+  const words = [];
+  const english = [];
+  const from = Math.max(0, idx - 40);
+  const to = Math.min(S.cues.length, idx + 40);
+  for (let k = from; k < to; k++) {
+    if (k === idx) continue;
+    for (const sg of segsOfText(S.cues[k].text)) if (sg.word) words.push(sg.text);
+  }
+  for (const c of S.enCues) english.push(c.text.replace(/\s+/g, ' ').trim());
+  return { words, english };
+}
+function segsOfText(text) {
+  if (!S.engine) return [];
+  const k = `${S.engine.id}|${text}`;
+  let segs = rowSegCache.get(k);
+  if (!segs) { segs = S.engine.segment(text); rowSegCache.set(k, segs); }
+  return segs;
+}
+
+function maybeStartQuiz(idx) {
+  if (!quizRunner() || S.paused || S.sel || !S.engine || idx < 0 || S.trackId === DOM_TRACK) return;
+  if (quizHere()) return;
+  S.quizCount++;
+  if (S.quizCount < QUIZ_EVERY) return;
+  const c = S.cues[idx];
+  const line = { text: c.text.replace(/\n/g, ' '), english: overlappingText(S.enCues, c.start, c.end) };
+  const segs = segmentsFor({ text: c.text, start: c.start, end: c.end, index: idx });
+  const ctx = { line, segs, pools: quizPools(idx), known: knownSet(), saved: savedSet() };
+  const kind = nextKind(S.quizLastKind, availableKinds(ctx));
+  const q = kind && makeQuestion({ ...ctx, kind });
+  if (!q) return; // try the next line
+  S.quizCount = 0;
+  S.quizLastKind = kind;
+  const score = S.quizScore && S.quizScore.movie === (S.movieId || '') ? S.quizScore : { movie: S.movieId || '', right: 0, total: 0 };
+  setQuiz({ movie: S.movieId || '', i: idx, text: c.text, kind, q, phase: 'playing' }, score);
+}
+
+// The view running the quiz pauses at the end of the line and asks.
+function stepQuiz() {
+  if (!quizRunner() || !quizHere() || S.quiz.phase !== 'playing') return;
+  const c = S.cues[S.quiz.i];
+  if (S.t < c.start - 0.5 || S.t >= c.end + 1.5) { setQuiz(null); return; } // jumped away
+  if (!S.paused && S.t >= c.end - 0.05) {
+    send({ type: 'pause' });
+    S.paused = true;
+    renderPlayBtn();
+    setQuiz({ ...S.quiz, phase: 'asking' });
+  }
+}
+
+function quizChoices() {
+  if (!quizHere()) return [];
+  const q = S.quiz.q;
+  if (q.kind === 'listening') return CAUGHT.map((c) => ({ value: c.id, label: c.label }));
+  return q.choices.map((ch) => ({ value: ch, label: ch }));
+}
+function answerQuiz(value) {
+  if (!quizHere() || S.quiz.phase !== 'asking' || value == null) return;
+  const right = isRight(S.quiz.q, value);
+  const sc = S.quizScore || { movie: S.quiz.movie, right: 0, total: 0 };
+  setQuiz({ ...S.quiz, phase: 'answered', answer: value, right }, { movie: S.quiz.movie, right: sc.right + (right ? 1 : 0), total: sc.total + 1 });
+}
+function continueQuiz() {
+  setQuiz(null);
+  send({ type: 'play' });
+  S.paused = false;
+  renderPlayBtn();
+}
+function replayQuizLine() {
+  const c = S.cues[S.quiz.i];
+  setQuiz({ ...S.quiz, phase: 'playing' });
+  seekTo(c.start);
+  send({ type: 'play' });
+  S.paused = false;
+  renderPlayBtn();
+}
+function toggleQuizMode() {
+  S.settings.quiz = !S.settings.quiz;
+  saveSettings();
+  S.quizCount = QUIZ_EVERY - 1; // first check on the next line
+  if (!S.settings.quiz && quizHere()) setQuiz(null);
+  renderStudy();
+}
+
+const QUIZ_PROMPT = {
+  listening: ['Listening check', 'How much did you catch?'],
+  gap: ['Fill the gap', 'Which word was missing?'],
+  meaning: ['Meaning check', 'What does this line mean?'],
+};
+function renderQuiz() {
+  const box = $('quiz');
+  const on = quizHere() && currentLine() && S.quiz.i === currentLine().index;
+  box.hidden = !on;
+  if (!on) { box.replaceChildren(); return; }
+  const { kind, q, phase } = S.quiz;
+  const [title, ask] = QUIZ_PROMPT[kind];
+  const head = el('div', 'quiz-head');
+  head.append(el('span', 'quiz-title', title));
+  const sc = S.quizScore;
+  if (sc && sc.total) head.append(el('span', 'quiz-score', `${sc.right} of ${sc.total} this episode`));
+  const parts = [head];
+  if (phase === 'playing') {
+    parts.push(el('div', 'quiz-ask', 'Answer when the line ends.'));
+  } else if (phase === 'asking') {
+    parts.push(el('div', 'quiz-ask', ask));
+    const list = el('div', `quiz-choices quiz-${kind}`);
+    quizChoices().forEach((ch, n) => {
+      const b = el('button', 'quiz-choice');
+      b.append(el('kbd', null, String(n + 1)), el('span', kind === 'gap' ? 'quiz-word' : null, ch.label));
+      b.addEventListener('click', () => answerQuiz(ch.value));
+      list.append(b);
+    });
+    parts.push(list);
+    if (kind === 'listening') parts.push(el('div', 'quiz-hint', 'R plays it again'));
+  } else {
+    const res = el('div', `quiz-result ${S.quiz.right ? 'right' : 'wrong'}`);
+    if (kind === 'listening') res.textContent = S.quiz.right ? 'Nice. Check it against the line above.' : 'Compare with the line above, then try the next one.';
+    else if (S.quiz.right) res.textContent = 'Right!';
+    else {
+      res.append('Not quite. It was ');
+      res.append(el('strong', kind === 'gap' ? 'quiz-word' : null, q.answer));
+    }
+    parts.push(res);
+    const cont = el('button', 'quiz-continue', 'Continue');
+    cont.append(el('kbd', null, 'Space'));
+    cont.addEventListener('click', continueQuiz);
+    parts.push(cont);
+  }
+  box.replaceChildren(...parts);
+  renderEnglish();
+}
+
 // ---------------------------------------------------------------- known words
 function knownSet() {
   const lang = S.lang ? S.lang.id : 'zh';
@@ -1624,6 +1814,8 @@ function seekTo(seconds) {
 
 function seekRelative(delta) {
   if (S.trackId === DOM_TRACK || !S.cues.length) return;
+  if (delta === 0 && quizHere() && S.quiz.phase === 'asking') { replayQuizLine(); return; }
+  if (quizHere()) setQuiz(null); // moving to another line drops the check
   const cur = S.cur;
   let target;
   if (delta === 0) target = Math.max(cur, 0);
@@ -1642,6 +1834,7 @@ function seekRelative(delta) {
 
 function togglePlay() {
   if (!S.port) return;
+  if (quizHere() && S.quiz.phase !== 'playing') { continueQuiz(); return; }
   S.pausedByUs = false;
   renderPausedNote();
   if (S.paused) send({ type: 'play' }); else send({ type: 'pause' });
@@ -1729,6 +1922,7 @@ $('replayBtn').addEventListener('click', () => seekRelative(0));
 $('nextBtn').addEventListener('click', () => seekRelative(1));
 $('playBtn').addEventListener('click', togglePlay);
 $('autoPauseBtn').addEventListener('click', toggleAutoPause);
+$('quizBtn').addEventListener('click', toggleQuizMode);
 $('speedChip').addEventListener('click', () => ($('speedMenu').hidden ? openSpeedMenu() : closeSpeedMenu(false)));
 $('speedMenu').addEventListener('keydown', (e) => {
   const opts = [...$('speedMenu').children];
@@ -1791,7 +1985,11 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { if (S.sel) { e.preventDefault(); closeCard(); } return; }
   if (!connectedView() || S.tab !== 'lines') return;
   switch (e.key) {
-    case ' ': e.preventDefault(); togglePlay(); break;
+    case ' ': e.preventDefault(); if (!(quizHere() && S.quiz.phase === 'asking')) togglePlay(); break;
+    case '1': case '2': case '3': case '4':
+      if (quizHere() && S.quiz.phase === 'asking') { e.preventDefault(); answerQuiz(quizChoices()[Number(e.key) - 1]?.value); }
+      break;
+    case 'q': case 'Q': if (!OVERLAY) { e.preventDefault(); toggleQuizMode(); } break;
     case 'ArrowLeft': e.preventDefault(); seekRelative(-1); break;
     case 'ArrowRight': e.preventDefault(); seekRelative(1); break;
     case 'r': case 'R': e.preventDefault(); seekRelative(0); break;
