@@ -62,8 +62,8 @@ ask before changing the design.
 - "Other video sites": Chrome's <all_urls> permission prompt and dynamic registration untested
   (adapter itself tested on a fake site).
 - Netflix controls `data-uia` selectors (for lifting the on-video line) unverified on real Netflix.
-- Unverified on real Netflix: speed (sets `video.playbackRate`), the glass card's blur over
-  protected video, and ignoring stale times right after a seek.
+- Verified on real Netflix (Dec 2026): speed via `video.playbackRate`, the glass card's blur over
+  the video, and ignoring stale times after a seek (no line flicker).
 - JLPT / frequency tags need the packs rebuilt (packs workflow); until then only Chinese has tags.
   Cantonese has no tag source.
 - Known words are local only (too big for sync storage); saved words sync (newest that fit).
