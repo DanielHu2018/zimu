@@ -5,7 +5,7 @@ import { CATEGORIES, guessFromDefs } from '../lib/langs/category.js';
 import { savedFromCsv } from '../lib/csv.js';
 import { SPEEDS, nextSpeed, speedLabel, createAutoPauseState, noteSeek, autoPauseStep } from '../lib/playback.js';
 import { pickVoice } from '../lib/speech.js';
-import { EVERY, CAUGHT, nextKind, makeQuestion, availableKinds, isRight, shuffle } from '../lib/quiz.js';
+import { EVERY, nextKind, makeQuestion, availableKinds, isRight, shuffle } from '../lib/quiz.js';
 import { dueItems, dueCount, schedule, previewIntervals, intervalLabel, nextDue, GRADES } from '../lib/review.js';
 import { platform, isDemo, MODE } from './platform.js';
 import { createPackStore } from './packs.js';
@@ -1386,9 +1386,7 @@ function stepQuiz() {
 
 function quizChoices() {
   if (!quizHere()) return [];
-  const q = S.quiz.q;
-  if (q.kind === 'listening') return CAUGHT.map((c) => ({ value: c.id, label: c.label }));
-  return q.choices.map((ch) => ({ value: ch, label: ch }));
+  return S.quiz.q.choices.map((ch) => ({ value: ch, label: ch }));
 }
 function answerQuiz(value) {
   if (!quizHere() || S.quiz.phase !== 'asking' || value == null) return;
@@ -1419,7 +1417,7 @@ function toggleQuizMode() {
 }
 
 const QUIZ_PROMPT = {
-  listening: ['Listening check', 'How much did you catch?'],
+  listening: ['Listening check', 'What did the line mean?'],
   gap: ['Fill the gap', 'Which word was missing?'],
   meaning: ['Meaning check', 'What does this line mean?'],
 };
@@ -1450,8 +1448,7 @@ function renderQuiz() {
     if (kind === 'listening') parts.push(el('div', 'quiz-hint', 'R plays it again'));
   } else {
     const res = el('div', `quiz-result ${S.quiz.right ? 'right' : 'wrong'}`);
-    if (kind === 'listening') res.textContent = S.quiz.right ? 'Nice. Check it against the line above.' : 'Compare with the line above, then try the next one.';
-    else if (S.quiz.right) res.textContent = 'Right!';
+    if (S.quiz.right) res.textContent = 'Right!';
     else {
       res.append('Not quite. It was ');
       res.append(el('strong', kind === 'gap' ? 'quiz-word' : null, q.answer));
@@ -1505,7 +1502,6 @@ function closeEpisodeQuiz() {
 }
 const epItem = () => (S.ep && S.ep.items[S.ep.n]) || null;
 function epChoices(item) {
-  if (item.kind === 'listening') return CAUGHT.map((c) => ({ value: c.id, label: c.label }));
   return item.q.choices.map((ch) => ({ value: ch, label: ch }));
 }
 function renderEp(animate) {
@@ -1560,8 +1556,7 @@ function renderEp(animate) {
   res.hidden = !answered;
   res.className = `quiz-result ${S.ep.lastRight ? 'right' : 'wrong'}`;
   if (answered) {
-    if (item.kind === 'listening') res.textContent = S.ep.lastRight ? 'Nice. Check it against the line.' : 'Read along and play it again.';
-    else if (S.ep.lastRight) res.textContent = 'Right!';
+    if (S.ep.lastRight) res.textContent = 'Right!';
     else res.replaceChildren('Not quite. It was ', el('strong', item.kind === 'gap' ? 'quiz-word' : null, item.q.answer));
   }
   $('epNext').hidden = !answered;

@@ -124,7 +124,7 @@ button { cursor: pointer; }
 .quiz-score { font-size: 11px; font-weight: 700; color: var(--dim); font-variant-numeric: tabular-nums; }
 .quiz-ask { font-size: 14px; font-weight: 800; }
 .quiz-choices { display: grid; gap: 6px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.quiz-choices.quiz-meaning { grid-template-columns: 1fr; }
+.quiz-choices:is(.quiz-meaning, .quiz-listening) { grid-template-columns: 1fr; }
 .quiz-choice { display: flex; align-items: center; gap: 8px; text-align: left; border: 0; border-radius: 14px; background: var(--surf); color: var(--text); padding: 8px 10px; font-size: 13px; font-weight: 600; line-height: 1.35; transition: background-color 0.15s ease; }
 .quiz-choice:hover { background: var(--tint); }
 .quiz-choice kbd, .quiz-continue kbd { flex: none; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px; display: flex; align-items: center; justify-content: center; font: 800 11px Nunito, system-ui, sans-serif; }

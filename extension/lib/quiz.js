@@ -1,17 +1,11 @@
 // Comprehension checks built from the subtitles being watched:
-//   listening  the line is hidden while it plays; afterwards you say how much you caught
+//   listening  the line is hidden while it plays; afterwards you pick its English from 4
 //   gap        one word is blanked while it plays; afterwards you pick it from 4 words
 //   meaning    the line shows, the English is hidden; afterwards you pick its English from 4
 // Everything here is pure (rng passed in) so it can be tested.
 
 export const KINDS = ['listening', 'gap', 'meaning'];
 export const EVERY = 5; // a check about every 5th line while the quiz is on
-export const CAUGHT = [
-  { id: 'all', label: 'All of it', right: true },
-  { id: 'most', label: 'Most', right: true },
-  { id: 'some', label: 'Some', right: false },
-  { id: 'none', label: 'None', right: false },
-];
 
 const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
 const len = (t) => Array.from(String(t)).length;
@@ -92,7 +86,6 @@ export function nextKind(prev, available) {
  * line: { text, english }, segs: engine segments (or null), pools: { words, english }
  */
 export function makeQuestion({ kind, line, segs, pools, known, saved, rng = Math.random }) {
-  if (kind === 'listening') return { kind, answer: line.text };
   if (kind === 'gap') {
     if (!segs) return null;
     const gap = pickGapIndex(segs, { known, saved });
@@ -101,7 +94,8 @@ export function makeQuestion({ kind, line, segs, pools, known, saved, rng = Math
     if (choices.length < 2) return null;
     return { kind, gap, answer: segs[gap].text, choices };
   }
-  if (kind === 'meaning') {
+  if (kind === 'meaning' || kind === 'listening') {
+    // Same question; listening just hides the line until it's answered.
     if (!line.english) return null;
     const choices = meaningChoices(line.english, pools.english || [], rng);
     if (choices.length < 3) return null;
@@ -112,15 +106,15 @@ export function makeQuestion({ kind, line, segs, pools, known, saved, rng = Math
 
 /** Which kinds a line can support (for nextKind). */
 export function availableKinds({ line, segs, pools, known, saved }) {
+  const english = !!line.english && (pools.english || []).filter((e) => e && e !== line.english).length >= 3;
   return {
-    listening: !!line.text,
+    listening: english,
     gap: !!segs && pickGapIndex(segs, { known, saved }) >= 0 && (pools.words || []).length >= 3,
-    meaning: !!line.english && (pools.english || []).filter((e) => e && e !== line.english).length >= 3,
+    meaning: english,
   };
 }
 
-/** Is this answer right? (listening: "all" or "most" counts as caught) */
+/** Is this answer right? */
 export function isRight(q, answer) {
-  if (q.kind === 'listening') return !!CAUGHT.find((c) => c.id === answer)?.right;
   return answer === q.answer;
 }

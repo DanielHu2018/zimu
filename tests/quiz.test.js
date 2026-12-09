@@ -53,7 +53,10 @@ test('kinds rotate and skip what a line cannot do', () => {
 test('makeQuestion builds each kind', () => {
   const pools = { words: ['请客', '开心', '工作', '真的'], english: ['I’ll treat you.', 'Why so happy?', 'Then I pick the film.'] };
   const ln = { text: '我们明天一起去看电影吧。', english: 'Let’s go see a movie tomorrow.' };
-  assert.deepEqual(makeQuestion({ kind: 'listening', line: ln, segs: line, pools }), { kind: 'listening', answer: ln.text });
+  const l = makeQuestion({ kind: 'listening', line: ln, segs: line, pools, rng: seeded() });
+  assert.equal(l.answer, ln.english); // listening asks for the meaning of the hidden line
+  assert.equal(l.choices.length, 4);
+  assert.ok(l.choices.includes(ln.english));
   const g = makeQuestion({ kind: 'gap', line: ln, segs: line, pools, saved: new Set(['电影']), rng: seeded() });
   assert.equal(g.answer, '电影');
   assert.equal(g.gap, 5);
@@ -65,8 +68,9 @@ test('makeQuestion builds each kind', () => {
 });
 
 test('isRight', () => {
-  assert.equal(isRight({ kind: 'listening' }, 'most'), true);
-  assert.equal(isRight({ kind: 'listening' }, 'some'), false);
+  assert.equal(isRight({ kind: 'listening', answer: 'a' }, 'a'), true);
+  assert.equal(isRight({ kind: 'listening', answer: 'a' }, 'b'), false);
+  assert.equal(availableKinds({ line: { text: 'x', english: '' }, segs: null, pools: { english: ['a', 'b', 'c'] } }).listening, false);
   assert.equal(isRight({ kind: 'gap', answer: '电影' }, '电影'), true);
   assert.equal(isRight({ kind: 'meaning', answer: 'a' }, 'b'), false);
 });
