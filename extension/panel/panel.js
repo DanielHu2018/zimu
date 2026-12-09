@@ -700,8 +700,11 @@ const sameSeg = (a, b) => a && b && a.start === b.start && a.text === b.text;
 function renderLine() {
   const line = currentLine();
   const key = `${line ? line.text : ''}|${line ? line.index : ''}|${S.engine ? S.engine.id : ''}`;
+  let boxFrom = null;
   if (key !== S.lineKey) {
     const newLine = !line || line.text !== S.lastLineText || line.index !== S.lastLineIndex;
+    // On the video the box hugs the line: remember its size to ease into the new one.
+    if (OVERLAY && newLine) boxFrom = overlayBoxSize();
     S.lineKey = key;
     if (!line || line.text !== S.lastLineText) S.enRevealed = false;
     S.lastLineText = line ? line.text : '';
@@ -744,6 +747,27 @@ function renderLine() {
   }
   renderEnglish();
   renderNotice();
+  if (boxFrom) easeOverlayBox(boxFrom);
+}
+
+let boxAnim = null;
+function overlayBoxSize() {
+  const now = document.getElementById('now');
+  if (!now || !now.offsetParent) return null;
+  if (boxAnim) { boxAnim.cancel(); boxAnim = null; } // measure the real size, not mid-animation
+  const r = now.getBoundingClientRect();
+  return { w: r.width, h: r.height };
+}
+function easeOverlayBox(from) {
+  const now = document.getElementById('now');
+  if (!now || !now.offsetParent) return;
+  const r = now.getBoundingClientRect();
+  if (Math.abs(r.width - from.w) < 2 && Math.abs(r.height - from.h) < 2) return;
+  const a = motion(now, [
+    { width: `${from.w}px`, height: `${from.h}px`, overflow: 'hidden', flexShrink: 0 },
+    { width: `${r.width}px`, height: `${r.height}px`, overflow: 'hidden', flexShrink: 0 },
+  ], 220);
+  if (a) { boxAnim = a; a.onfinish = () => { if (boxAnim === a) boxAnim = null; }; }
 }
 
 // ---------------------------------------------------------------- motion
