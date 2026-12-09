@@ -7,7 +7,7 @@ import { join, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-const DIRS = ['lib', 'panel', 'overlay', 'content', 'scripts', 'tests'];
+const DIRS = ['extension/lib', 'extension/panel', 'extension/overlay', 'extension/content', 'scripts', 'tests'];
 const EXT = new Set(['.js', '.mjs', '.css', '.html', '.json']);
 
 function* files(dir) {

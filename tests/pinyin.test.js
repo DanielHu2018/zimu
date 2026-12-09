@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { toMarks, syllableToMarks } from '../lib/pinyin.js';
+import { toMarks, syllableToMarks } from '../extension/lib/pinyin.js';
 
 test('basic conversion', () => {
   assert.equal(toMarks('dian4 ying3'), 'diàn yǐng');

@@ -7,7 +7,7 @@ import { DEFAULT_INDEX_URL } from './packs.js';
 const NETFLIX = /^https:\/\/www\.netflix\.com\//;
 const params = new URLSearchParams(location.search);
 // ?packs=local reads packs built by `npm run build:packs` from dist-packs/ (development).
-const packIndexUrl = params.get('packs') === 'local' ? new URL('../dist-packs/index.json', import.meta.url).href : DEFAULT_INDEX_URL;
+const packIndexUrl = params.get('packs') === 'local' ? new URL('../../dist-packs/index.json', import.meta.url).href : DEFAULT_INDEX_URL;
 const hasChrome = typeof chrome !== 'undefined' && chrome.tabs && chrome.storage;
 export const isDemo = !hasChrome || params.has('demo');
 // 'overlay' when running as the on-video line inside the Netflix page, else 'panel'.

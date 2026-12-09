@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { ROOT } from './lib/sources.mjs';
 
 const pkg = (name) => join(ROOT, 'node_modules', name);
-const out = join(ROOT, 'vendor');
+const out = join(ROOT, 'extension', 'vendor');
 mkdirSync(out, { recursive: true });
 
 // kuromoji (Apache-2.0)

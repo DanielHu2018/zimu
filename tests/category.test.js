@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { categorize, guessFromDefs } from '../lib/langs/category.js';
+import { categorize, guessFromDefs } from '../extension/lib/langs/category.js';
 
 test('categorize maps dictionary part-of-speech labels', () => {
   assert.equal(categorize('godan verb'), 'Verbs');

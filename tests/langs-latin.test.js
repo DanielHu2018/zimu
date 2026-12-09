@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { createLatin } from '../lib/langs/latin.js';
+import { createLatin } from '../extension/lib/langs/latin.js';
 
 function load(id) {
   const dir = fileURLToPath(new URL(`../build/packs/${id}/`, import.meta.url));

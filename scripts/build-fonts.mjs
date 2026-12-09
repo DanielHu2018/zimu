@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const out = join(root, 'fonts');
+const out = join(root, 'extension', 'fonts');
 if (existsSync(join(out, 'files'))) rmSync(join(out, 'files'), { recursive: true });
 mkdirSync(join(out, 'files'), { recursive: true });
 

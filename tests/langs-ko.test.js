@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { romanize, createKo } from '../lib/langs/ko.js';
+import { romanize, createKo } from '../extension/lib/langs/ko.js';
 
 test('Revised Romanization with sound changes', () => {
   assert.equal(romanize('사람'), 'saram');

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   parseVTT, parseTTML, parseSubtitles, cueIndexAt, overlappingText, decodeEntities, formatTime, parseTtmlTime,
-} from '../lib/subtitles.js';
+} from '../extension/lib/subtitles.js';
 
 const VTT = `WEBVTT
 

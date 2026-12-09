@@ -261,3 +261,8 @@ button { cursor: pointer; }
 .rw-py { font-family: Nunito, system-ui, sans-serif; font-size: 10px; font-weight: 600; line-height: 1.25; color: var(--dim); white-space: nowrap; }
 .rw-py:empty::before { content: "\00a0"; }
 .row[aria-current="true"] .rw-py { color: var(--muted); }
+
+/* Saved words: Import (secondary) next to Export for Anki. */
+.page-head { flex-wrap: wrap; }
+.page-actions { display: flex; align-items: center; gap: 8px; }
+.btn-secondary { border: 0; background: var(--surf); color: var(--text); border-radius: 999px; padding: 0 14px; height: 40px; font-size: 13px; font-weight: 800; }

@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import os from 'node:os';
 import assert from 'node:assert/strict';
 
-const ext = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const ext = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'extension');
 function chromePath() {
   if (process.env.CHROME_PATH) return process.env.CHROME_PATH;
   const base = process.env.PLAYWRIGHT_BROWSERS_PATH || join(os.homedir(), process.platform === 'win32' ? 'AppData/Local/ms-playwright' : process.platform === 'darwin' ? 'Library/Caches/ms-playwright' : '.cache/ms-playwright');

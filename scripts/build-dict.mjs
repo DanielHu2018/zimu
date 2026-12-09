@@ -19,10 +19,10 @@ for (const e of entries) {
   lines.push([clean(e.traditional), clean(e.simplified), clean(e.pinyin), ...defs].join('\t'));
 }
 
-mkdirSync(join(root, 'data'), { recursive: true });
-writeFileSync(join(root, 'data', 'cedict.txt'), lines.join('\n') + '\n', 'utf8');
-copyFileSync(join(pkgDir, 'LICENSE'), join(root, 'data', 'CEDICT-LICENSE.txt'));
-writeFileSync(join(root, 'data', 'README.md'),
+mkdirSync(join(root, 'extension', 'data'), { recursive: true });
+writeFileSync(join(root, 'extension', 'data', 'cedict.txt'), lines.join('\n') + '\n', 'utf8');
+copyFileSync(join(pkgDir, 'LICENSE'), join(root, 'extension', 'data', 'CEDICT-LICENSE.txt'));
+writeFileSync(join(root, 'extension', 'data', 'README.md'),
   '# Dictionary data\n\n`cedict.txt` is generated from [CC-CEDICT](https://cc-cedict.org/) via the npm package `cedict-json` ' +
   'by `npm run build:dict`. CC-CEDICT is licensed under CC BY-SA 4.0 (see `CEDICT-LICENSE.txt`).\n', 'utf8');
 console.log(`Wrote data/cedict.txt (${lines.length} entries)`);

@@ -4,6 +4,7 @@
   "short_name": "Zìmù",
   "version": "1.0.0",
   "description": "Turn Netflix subtitles into a clickable side panel for learning Chinese, Cantonese, Japanese, Korean, Spanish, French, Italian, Portuguese and German.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA9fYYfOhBKB1v85kbJaEudTbijdOUm5//S9pRd9PK1HPyEAOrQ8TqhfqI3+810Rp5T/TorVnwi6V4uNXh8ES9ZKwcMNoaZTxwK8nHO0dd5l5jwuE9PteAHFQ0ZK27Ne8pmQEj7NOe5NY0CGwWXdow3Rhrifx3ozKZ/+qzPfc6vgHpDRS6h0oW+4FSkcDDy/enDLtc2SviH3CHELa+H8dgqsN0GWf4q3RU84UgBkC6Xll5VqJsGfYFy5JQXqrVKnIU4of4ky0Z/53lnSBsTbUjjeF4btnhrnSjcM3ash6g29jDux/9WqPawgs3p0/tiLknQF+tCcNTw8rkXZDdxrSP5QIDAQAB",
   "permissions": [
     "sidePanel",
     "storage"

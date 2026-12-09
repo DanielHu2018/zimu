@@ -4,9 +4,9 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
   Dictionary, segment, segmentHan, cleanDefs, cleanRefs, parseMeasureWords, formatMeasureWords, lookupCard,
-} from '../lib/dictionary.js';
+} from '../extension/lib/dictionary.js';
 
-const dict = new Dictionary(readFileSync(fileURLToPath(new URL('../data/cedict.txt', import.meta.url)), 'utf8'));
+const dict = new Dictionary(readFileSync(fileURLToPath(new URL('../extension/data/cedict.txt', import.meta.url)), 'utf8'));
 const words = (line) => segment(line, dict).filter((s) => s.word).map((s) => s.text);
 
 test('loads CC-CEDICT, indexed by simplified and traditional', () => {

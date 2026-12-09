@@ -3,8 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { createYue } from '../lib/langs/zh.js';
-import * as J from '../vendor/to-jyutping.mjs';
+import { createYue } from '../extension/lib/langs/zh.js';
+import * as J from '../extension/vendor/to-jyutping.mjs';
 
 const file = fileURLToPath(new URL('../build/packs/yue/yue.txt', import.meta.url));
 const built = existsSync(file);

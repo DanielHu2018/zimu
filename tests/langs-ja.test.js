@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { createJa, kataToHira, toRomaji } from '../lib/langs/ja.js';
+import { createJa, kataToHira, toRomaji } from '../extension/lib/langs/ja.js';
 
 const dir = fileURLToPath(new URL('../build/packs/ja/', import.meta.url));
 const built = existsSync(dir + 'jmdict.txt');

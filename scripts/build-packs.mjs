@@ -6,7 +6,7 @@ import { join, dirname } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { createHash } from 'node:crypto';
 import { ROOT } from './lib/sources.mjs';
-import { encodePack } from '../lib/pack.js';
+import { encodePack } from '../extension/lib/pack.js';
 
 const ALL = ['yue', 'ja', 'ko', 'es', 'fr', 'it', 'pt', 'de'];
 const LATIN = new Set(['es', 'fr', 'it', 'pt', 'de']);

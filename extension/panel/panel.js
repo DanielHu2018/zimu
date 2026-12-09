@@ -2,6 +2,7 @@
 import { parseSubtitles, cueIndexAt, overlappingText, formatTime } from '../lib/subtitles.js';
 import { LANGS, langById, langForTrack, guessLang } from '../lib/langs/registry.js';
 import { CATEGORIES, guessFromDefs } from '../lib/langs/category.js';
+import { savedFromCsv } from '../lib/csv.js';
 import { platform, isDemo, MODE } from './platform.js';
 import { createPackStore } from './packs.js';
 import { createEngineLoader } from './engines.js';
@@ -1111,6 +1112,34 @@ export function savedToCsv(items) {
   return '﻿' + rows.map((r) => r.map(esc).join(',')).join('\r\n') + '\r\n';
 }
 
+// Import a CSV written by "Export for Anki" (e.g. from another Zìmù install). Words already
+// saved (same word and sentence) are skipped.
+async function importCsv(file) {
+  let added = 0;
+  try {
+    const items = savedFromCsv(await file.text(), {
+      langIdForName: (name) => LANGS.find((l) => l.name.toLowerCase() === String(name).trim().toLowerCase())?.id || null,
+      categories: CATEGORIES,
+    });
+    const have = new Set(S.saved.map((s) => savedKey(s.word, s.sentence)));
+    const fresh = items.filter((it) => !have.has(savedKey(it.word, it.sentence)) && have.add(savedKey(it.word, it.sentence)));
+    added = fresh.length;
+    S.saved = [...S.saved, ...fresh];
+    await platform.storageSet({ saved: S.saved });
+    renderSavedCount();
+    renderSaved();
+    flashSavedSub(added ? `Imported ${added} ${added === 1 ? 'word' : 'words'}` : 'Nothing new to import');
+  } catch (err) {
+    flashSavedSub(`Couldn’t import: ${err && err.message ? err.message : err}`);
+  }
+}
+
+function flashSavedSub(text) {
+  $('savedSub').textContent = text;
+  clearTimeout(flashSavedSub.timer);
+  flashSavedSub.timer = setTimeout(() => renderSaved(), 3500);
+}
+
 function exportCsv() {
   const items = [...S.saved].sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0));
   if (!items.length) return;
@@ -1208,6 +1237,12 @@ $('playBtn').addEventListener('click', togglePlay);
 $('closeBtn').addEventListener('click', closeCard);
 $('saveBtn').addEventListener('click', toggleSave);
 $('exportBtn').addEventListener('click', exportCsv);
+$('importBtn').addEventListener('click', () => $('importFile').click());
+$('importFile').addEventListener('change', (e) => {
+  const f = e.target.files && e.target.files[0];
+  e.target.value = '';
+  if (f) importCsv(f);
+});
 $('savedSearch').addEventListener('input', () => renderSaved());
 
 const rowsBox = $('rows');
