@@ -56,8 +56,8 @@ test('bidirectional tie-break prefers fewer segments', () => {
 });
 
 test('measure words are extracted', () => {
-  assert.deepEqual(parseMeasureWords('CL:部[bu4],片[pian4]'), [{ hz: '部', py: 'bù' }, { hz: '片', py: 'piàn' }]);
-  assert.deepEqual(parseMeasureWords('CL:個|个[ge4]'), [{ hz: '个', py: 'gè' }]);
+  assert.deepEqual(parseMeasureWords('CL:部[bu4],片[pian4]'), [{ hz: '部', trad: '部', py: 'bù' }, { hz: '片', trad: '片', py: 'piàn' }]);
+  assert.deepEqual(parseMeasureWords('CL:個|个[ge4]'), [{ hz: '个', trad: '個', py: 'gè' }]);
   assert.equal(parseMeasureWords('movie'), null);
   const { defs, measureWords } = cleanDefs(['movie', 'film', 'CL:部[bu4],片[pian4],場|场[chang3]']);
   assert.deepEqual(defs, ['movie', 'film']);

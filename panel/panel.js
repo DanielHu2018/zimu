@@ -1,8 +1,12 @@
 // Zìmù side panel: connection, state, rendering.
-import { Dictionary, segment, lookupCard, formatMeasureWords } from '../lib/dictionary.js';
 import { parseSubtitles, cueIndexAt, overlappingText, formatTime } from '../lib/subtitles.js';
-import { toMarks } from '../lib/pinyin.js';
+import { LANGS, langById, langForTrack, guessLang } from '../lib/langs/registry.js';
 import { platform, isDemo } from './platform.js';
+import { createPackStore } from './packs.js';
+import { createEngineLoader } from './engines.js';
+
+const packs = createPackStore({ indexUrl: platform.packIndexUrl, storageGet: platform.storageGet, storageSet: platform.storageSet });
+const engines = createEngineLoader({ dictUrl: platform.dictUrl, packs });
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => {
@@ -49,13 +53,17 @@ const S = {
   pauseSentAt: 0,
   // ui
   tab: 'lines',
-  sel: null, // { start, text, sentence, english, cueStart }
+  sel: null, // { seg, sentence, english, cueStart, card }
   enRevealed: false,
   userScrollAt: 0,
   lineKey: null,
-  settings: { theme: 'light', pinyin: false, english: 'blurred' },
+  settings: { theme: 'light', pinyin: false, english: 'blurred', lang: null },
   saved: [],
-  dict: null,
+  // language
+  lang: null, // registry entry for the current line's language
+  engine: null, // loaded engine for S.lang
+  engineStatus: '', // '' | 'loading' | 'progress:<0..1>' | 'error:<message>'
+  segCache: null, // { key, segs }
 };
 
 // ================================================================ storage
@@ -83,23 +91,58 @@ function applySettings() {
   const other = theme === 'dark' ? 'light' : 'dark';
   $('themeBtn').setAttribute('aria-label', `Switch to ${other} theme`);
   $('themeBtn').title = `Switch to ${other} theme`;
+  const reading = S.lang ? S.lang.reading : 'Pinyin';
+  $('readingLabel').textContent = reading || '';
+  $('pinyinBtn').hidden = !reading;
   $('pinyinBtn').setAttribute('aria-pressed', String(!!S.settings.pinyin));
-  $('now').classList.toggle('show-pinyin', !!S.settings.pinyin);
+  $('now').classList.toggle('show-pinyin', !!S.settings.pinyin && !!reading);
   $('enSel').value = S.settings.english;
   renderEnglish();
 }
 
-// ================================================================ dictionary
-function loadDictionary() {
-  fetch(platform.dictUrl)
-    .then((r) => r.text())
-    .then((text) => {
-      S.dict = new Dictionary(text);
-      S.lineKey = null;
-      renderLine();
-      if (S.sel) renderCard();
-    })
-    .catch((err) => console.error('[Zìmù] dictionary failed to load', err));
+// ================================================================ language engines
+function langStatusName(lang) {
+  return lang ? lang.name : 'language';
+}
+
+/** Make S.lang / S.engine follow the language of the current track (or on-screen text). */
+function ensureEngine() {
+  let lang = null;
+  if (S.trackId === DOM_TRACK) lang = guessLang(S.domText, S.settings.lang);
+  else lang = langForTrack(S.tracks.find((t) => t.id === S.trackId));
+  if ((lang && lang.id) === (S.lang && S.lang.id)) return;
+  S.lang = lang;
+  S.engine = null;
+  S.segCache = null;
+  S.lineKey = null;
+  S.sel = null;
+  document.getElementById('app').dataset.script = lang ? lang.script : 'zh';
+  applySettings();
+  if (!lang) { S.engineStatus = ''; renderAllLangBits(); return; }
+  S.engineStatus = 'loading';
+  renderAllLangBits();
+  engines.load(lang.id, (p) => {
+    if (S.lang !== lang) return;
+    S.engineStatus = `progress:${p}`;
+    renderNotice();
+  }).then((engine) => {
+    if (S.lang !== lang) return;
+    S.engine = engine;
+    S.engineStatus = '';
+    S.lineKey = null;
+    renderAllLangBits();
+  }).catch((err) => {
+    if (S.lang !== lang) return;
+    console.warn('[Zìmù] could not load', lang.id, err);
+    S.engineStatus = `error:${err && err.message ? err.message : err}`;
+    renderNotice();
+  });
+}
+
+function renderAllLangBits() {
+  renderLine();
+  renderCard();
+  renderNotice();
 }
 
 // ================================================================ connection
@@ -252,6 +295,7 @@ function onDomLine(text) {
     const last = S.domRows[S.domRows.length - 1];
     if (!last || last.text !== clean) S.domRows.push({ start: S.t, end: S.t, text: clean });
     if (S.trackId === DOM_TRACK) {
+      ensureEngine();
       renderLine();
       renderTranscript();
     }
@@ -284,12 +328,21 @@ function onPageFetchResult(msg) {
 }
 
 // ================================================================ tracks
-const isChinese = (t) => /^(zh|yue|cmn)/i.test(t.language) || /chinese|中文/i.test(t.languageDescription || '');
+const isLearnable = (t) => !!langForTrack(t);
 const isSimplified = (t) => /^zh-(hans|cn|sg)|^cmn-hans/i.test(t.language) || /simplified|简体/i.test(t.languageDescription || '');
 const isCC = (t) => /closed/i.test(t.rawTrackType || '');
 
 function trackScore(t) {
   return (t.isForcedNarrative ? 4 : 0) + (isSimplified(t) ? 0 : 2) + (isCC(t) ? 1 : 0);
+}
+
+// Order learnable tracks: the language you used last first, then registry order, then
+// non-forced / subtitles-over-CC / simplified-Chinese.
+function learnableOrder(a, b) {
+  const la = langForTrack(a);
+  const lb = langForTrack(b);
+  const rank = (l) => (l.id === S.settings.lang ? -1 : LANGS.indexOf(l));
+  return rank(la) - rank(lb) || trackScore(a) - trackScore(b);
 }
 
 function defaultTrackId() {
@@ -298,11 +351,10 @@ function defaultTrackId() {
     const same = tracks.find((t) => `${t.language}|${t.rawTrackType}|${t.isForcedNarrative}` === S.preferredLang);
     if (same) return same.id;
   }
-  const zh = tracks.filter(isChinese);
-  const textZh = zh.filter((t) => t.formats.length).sort((a, b) => trackScore(a) - trackScore(b));
-  if (textZh.length) return textZh[0].id;
-  if (zh.length) return [...zh].sort((a, b) => trackScore(a) - trackScore(b))[0].id;
-  if (S.domSeen || !tracks.length) return DOM_TRACK;
+  const learnable = tracks.filter(isLearnable).sort(learnableOrder);
+  const withText = learnable.filter((t) => t.formats.length);
+  if (withText.length) return withText[0].id;
+  if (learnable.length) return learnable[0].id;
   return DOM_TRACK;
 }
 
@@ -316,6 +368,8 @@ const ZH_LABELS = [
   [/^zh-(hant|tw)|^cmn-hant/i, '中文（繁體）'],
   [/^zh-hk/i, '中文（香港）'],
   [/^yue/i, '粵語'],
+  [/^ja\b/i, '日本語'],
+  [/^ko\b/i, '한국어'],
 ];
 function trackLabel(t) {
   let label = t.languageDescription || t.language || 'Unknown';
@@ -351,6 +405,7 @@ async function loadSubtitles() {
   S.lineKey = null;
   S.trackNotice = '';
   const track = S.tracks.find((t) => t.id === S.trackId);
+  ensureEngine();
 
   if (S.trackId !== DOM_TRACK && track) {
     if (!track.formats.length && track.notLoaded) {
@@ -459,9 +514,9 @@ function renderHeader() {
 
 function renderTrackPicker() {
   const sel = $('trackSel');
-  const zh = S.tracks.filter(isChinese);
-  const other = S.tracks.filter((t) => !isChinese(t));
-  const opts = [...zh, ...other].map((t) => {
+  const learn = S.tracks.filter(isLearnable).sort(learnableOrder);
+  const other = S.tracks.filter((t) => !isLearnable(t));
+  const opts = [...learn, ...other].map((t) => {
     const o = el('option', null, trackLabel(t));
     o.value = t.id;
     return o;
@@ -479,8 +534,18 @@ function renderTrackPicker() {
 
 function renderNotice() {
   let text = S.trackNotice;
+  const st = S.engineStatus;
+  if (!text && st && S.lang) {
+    const name = langStatusName(S.lang);
+    if (st === 'loading') text = S.lang.bundled ? 'Loading the dictionary…' : `Getting the ${name} dictionary…`;
+    else if (st.startsWith('progress:')) text = `Downloading the ${name} dictionary… ${Math.round(Number(st.slice(9)) * 100)}%`;
+    else if (st.startsWith('error:')) text = `Couldn’t load the ${name} dictionary (${st.slice(6)}). Pick the track again to retry.`;
+  }
+  if (!text && !S.lang && currentLine() && S.trackId !== DOM_TRACK) {
+    text = 'Zìmù doesn’t have a dictionary for this language yet. Pick a Chinese, Cantonese, Japanese, Korean, Spanish, French, Italian, Portuguese or German track.';
+  }
   if (!text && S.trackId === DOM_TRACK && !S.domText) {
-    text = 'Waiting for on-screen subtitles. Turn on Chinese subtitles in Netflix’s player.';
+    text = 'Waiting for on-screen subtitles. Turn on subtitles in Netflix’s player.';
   } else if (!text && S.trackId === DOM_TRACK && !S.tracks.length) {
     // Reading on-screen text only: no subtitle files, so no English line and no line skipping.
     text = 'Netflix’s subtitle files weren’t picked up for this episode, so the English line and line skipping are off. Reload the Netflix tab to retry.';
@@ -489,15 +554,18 @@ function renderNotice() {
   $('trackNotice').hidden = !text;
 }
 
-function wordPinyin(word) {
-  if (!S.dict) return '';
-  const e = S.dict.lookup(word)[0];
-  return e ? toMarks(e.pinyin) : '';
+function segmentsFor(line) {
+  const key = `${S.engine ? S.engine.id : ''}|${line.text}`;
+  if (!S.segCache || S.segCache.key !== key) S.segCache = { key, segs: S.engine.segment(line.text) };
+  return S.segCache.segs;
 }
+
+const sameSeg = (a, b) => a && b && a.start === b.start && a.text === b.text;
 
 function renderLine() {
   const line = currentLine();
-  const key = `${line ? line.text : ''}|${line ? line.index : ''}|${S.sel ? S.sel.start + S.sel.text + S.sel.sentence : ''}|${!!S.dict}`;
+  const selKey = S.sel ? `${S.sel.seg.start}|${S.sel.seg.text}|${S.sel.sentence}` : '';
+  const key = `${line ? line.text : ''}|${line ? line.index : ''}|${selKey}|${S.engine ? S.engine.id : ''}`;
   if (key !== S.lineKey) {
     S.lineKey = key;
     if (!line || line.text !== S.lastLineText) S.enRevealed = false;
@@ -506,17 +574,17 @@ function renderLine() {
     if (!line) {
       const waiting = S.cues.length ? 'The first line will show up here.' : '';
       box.replaceChildren(...(waiting ? [el('div', 'line-empty', waiting)] : []));
-    } else if (!S.dict) {
+    } else if (!S.engine) {
       box.replaceChildren(el('span', 'punct', line.text));
     } else {
       const nodes = [];
-      for (const seg of segment(line.text, S.dict)) {
+      for (const seg of segmentsFor(line)) {
         if (seg.word) {
           const b = el('button', 'word');
-          const selected = S.sel && S.sel.sentence === line.text && S.sel.start === seg.start && S.sel.text === seg.text;
+          const selected = S.sel && S.sel.sentence === line.text && sameSeg(S.sel.seg, seg);
           b.setAttribute('aria-pressed', String(!!selected));
-          b.append(el('span', 'py', wordPinyin(seg.text)), el('span', 'hz', seg.text));
-          b.addEventListener('click', () => selectWord(seg.start, seg.text, line));
+          b.append(el('span', 'py', seg.reading || ''), el('span', 'hz', seg.text));
+          b.addEventListener('click', () => selectWord(seg, line));
           nodes.push(b);
         } else {
           seg.text.split('\n').forEach((part, i) => {
@@ -634,11 +702,11 @@ function noteUserScroll() {
 }
 
 // ---------------------------------------------------------------- word card
-function selectWord(start, text, line) {
+function selectWord(seg, line) {
   const sentence = line ? line.text : S.sel?.sentence || '';
   const english = line && line.start != null ? overlappingText(S.enCues, line.start, line.end) : (S.sel?.english || '');
   const cueStart = line && line.start != null ? line.start : (S.sel?.cueStart ?? S.t);
-  S.sel = { start, text, sentence, english, cueStart };
+  S.sel = { seg, sentence, english, cueStart, card: null };
   if (!S.paused && S.port) {
     send({ type: 'pause' });
     S.pausedByUs = true;
@@ -667,9 +735,9 @@ function defsList(defs) {
   return defs.map((d) => el('li', null, d));
 }
 
-function mwLine(mws) {
-  const div = el('div', 'mw', 'Measure words: ');
-  div.append(el('span', null, formatMeasureWords(mws)));
+function labelLine(x) {
+  const div = el('div', 'mw', x.label ? `${x.label} ` : '');
+  div.append(el('span', null, x.value));
   return div;
 }
 
@@ -677,47 +745,49 @@ function renderCard() {
   const card = $('card');
   if (!S.sel) { card.hidden = true; return; }
   card.hidden = false;
-  const { text, start, sentence } = S.sel;
-  $('cardHz').textContent = text;
+  const { seg, sentence } = S.sel;
 
-  if (!S.dict) {
+  if (!S.engine) {
+    $('cardHz').textContent = seg.text;
     $('cardPy').textContent = '';
     $('cardNone').textContent = 'Loading the dictionary…';
     $('cardNone').hidden = false;
-    for (const id of ['cardDefs', 'cardMw', 'cardMore', 'cardChars', 'cardAlso']) $(id).hidden = true;
+    for (const id of ['cardNotes', 'cardDefs', 'cardExtras', 'cardMore', 'cardChars', 'cardAlso']) $(id).hidden = true;
     renderSaveBtn();
     renderPausedNote();
     return;
   }
 
-  const info = lookupCard(S.dict, sentence, start, text);
-  S.sel.info = info;
-  const [first, ...more] = info.readings;
-  $('cardPy').textContent = first ? first.pinyin : '';
+  const info = S.engine.card(sentence, seg);
+  S.sel.card = info;
+  const [first, ...more] = info.blocks;
+  $('cardHz').textContent = info.headword;
+  $('cardPy').textContent = info.reading || '';
+  $('cardNotes').hidden = !info.notes.length;
+  $('cardNotes').replaceChildren(...info.notes.map(labelLine));
   $('cardNone').textContent = 'No dictionary entry for this word.';
   $('cardNone').hidden = info.found;
   $('cardDefs').hidden = !first;
   $('cardDefs').replaceChildren(...(first ? defsList(first.defs) : []));
-  const mw = first && first.measureWords.length ? formatMeasureWords(first.measureWords) : '';
-  $('cardMw').hidden = !mw;
-  $('cardMw').querySelector('span').textContent = mw;
+  const extras = first ? first.extras : [];
+  $('cardExtras').hidden = !extras.length;
+  $('cardExtras').replaceChildren(...extras.map(labelLine));
 
   $('cardMore').hidden = !more.length;
   $('cardMore').replaceChildren(...more.map((r) => {
     const block = el('div', 'reading');
-    block.append(el('span', 'card-py', r.pinyin));
+    if (r.reading) block.append(el('span', 'card-py', r.reading));
     const ol = el('ol', 'defs');
     ol.append(...defsList(r.defs));
-    block.append(ol);
-    if (r.measureWords.length) block.append(mwLine(r.measureWords));
+    block.append(ol, ...r.extras.map(labelLine));
     return block;
   }));
 
-  $('cardChars').hidden = !info.chars.length;
-  $('cardChars').replaceChildren(...info.chars.map((c) => {
+  $('cardChars').hidden = !info.tiles.length;
+  $('cardChars').replaceChildren(...info.tiles.map((c) => {
     const tile = el('div', 'char');
     const top = el('div', 'char-top');
-    top.append(el('span', 'char-hz', c.hz), el('span', 'char-py', c.py));
+    top.append(el('span', 'char-hz', c.text), el('span', 'char-py', c.reading));
     tile.append(top, el('div', 'char-def', c.def));
     return tile;
   }));
@@ -725,11 +795,12 @@ function renderCard() {
   $('cardAlso').hidden = !info.alternatives.length;
   $('cardAlso').replaceChildren(...(info.alternatives.length ? [el('span', null, 'Also:')] : []), ...info.alternatives.map((a) => {
     const b = el('button', 'also-word');
-    b.setAttribute('aria-label', `${a.word} ${a.py}: ${a.def}`);
+    b.setAttribute('aria-label', `${a.text} ${a.reading}: ${a.def}`);
     b.title = a.def;
-    b.append(el('span', 'zh', a.word), el('span', null, a.py));
+    b.append(el('span', 'zh', a.text));
+    if (a.reading) b.append(el('span', null, a.reading));
     b.addEventListener('click', () => {
-      S.sel = { ...S.sel, start: a.start, text: a.word };
+      S.sel = { ...S.sel, seg: a.seg, card: null };
       renderLine();
       renderCard();
     });
@@ -751,26 +822,31 @@ function isSaved(word, sentence) {
   return S.saved.some((s) => savedKey(s.word, s.sentence) === k);
 }
 
+const selWord = () => (S.sel ? (S.sel.card ? S.sel.card.headword : S.sel.seg.text) : '');
+
 function renderSaveBtn() {
-  const pressed = !!S.sel && isSaved(S.sel.text, S.sel.sentence);
+  const pressed = !!S.sel && isSaved(selWord(), S.sel.sentence);
   $('saveBtn').setAttribute('aria-pressed', String(pressed));
   $('saveBtn').setAttribute('aria-label', pressed ? 'Saved. Click to remove' : 'Save');
 }
 
 function toggleSave() {
   if (!S.sel) return;
-  const { text, sentence, english, cueStart } = S.sel;
+  const { sentence, english, cueStart } = S.sel;
+  const text = selWord();
   const k = savedKey(text, sentence);
   let saved;
   if (isSaved(text, sentence)) {
     saved = S.saved.filter((s) => savedKey(s.word, s.sentence) !== k);
   } else {
-    const info = S.sel.info || (S.dict ? lookupCard(S.dict, sentence, S.sel.start, text) : null);
-    const first = info?.readings[0];
+    const info = S.sel.card;
+    const first = info?.blocks[0];
     const label = S.episode || S.title;
     saved = [{
       word: text,
-      pinyin: first ? first.pinyin : '',
+      surface: S.sel.seg.text,
+      lang: S.lang ? S.lang.id : 'zh',
+      pinyin: info ? info.reading || '' : '',
       defs: first ? first.defs.slice(0, 3) : [],
       sentence,
       english: english || '',
@@ -802,6 +878,7 @@ function renderSaved() {
   }
   list.replaceChildren(...items.map((it) => {
     const card = el('article', 'saved');
+    card.dataset.script = (langById(it.lang || 'zh') || langById('zh')).script;
     const top = el('div', 'saved-top');
     const word = el('div', 'saved-word');
     word.append(el('span', 'saved-hz', it.word), el('span', 'saved-py', it.pinyin), el('span', 'saved-def', (it.defs || []).join('; ')));
@@ -812,10 +889,11 @@ function renderSaved() {
     top.append(word, rm);
 
     const s = el('div', 'saved-sentence');
-    s.lang = 'zh';
+    s.lang = it.lang || 'zh';
     const sentence = (it.sentence || '').replace(/\n/g, ' ');
-    const at = sentence.indexOf(it.word);
-    if (at >= 0) s.append(sentence.slice(0, at), el('mark', null, it.word), sentence.slice(at + it.word.length));
+    const shown = it.surface || it.word;
+    const at = sentence.indexOf(shown);
+    if (at >= 0) s.append(sentence.slice(0, at), el('mark', null, shown), sentence.slice(at + shown.length));
     else s.append(sentence);
 
     const meta = el('div', 'saved-meta');
@@ -836,9 +914,10 @@ function removeSaved(item) {
 
 export function savedToCsv(items) {
   const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  const rows = [['Word', 'Pinyin', 'Meaning', 'Sentence', 'English', 'Where']];
+  const rows = [['Word', 'Reading', 'Meaning', 'Sentence', 'English', 'Where', 'Language']];
   for (const it of items) {
-    rows.push([it.word, it.pinyin, (it.defs || []).join('; '), (it.sentence || '').replace(/\n/g, ' '), it.english, it.where]);
+    const lang = langById(it.lang || 'zh');
+    rows.push([it.word, it.pinyin, (it.defs || []).join('; '), (it.sentence || '').replace(/\n/g, ' '), it.english, it.where, lang ? lang.name : '']);
   }
   return '﻿' + rows.map((r) => r.map(esc).join(',')).join('\r\n') + '\r\n';
 }
@@ -907,6 +986,8 @@ $('trackSel').addEventListener('change', (e) => {
   S.trackAuto = false;
   const t = S.tracks.find((x) => x.id === S.trackId);
   S.preferredLang = t ? `${t.language}|${t.rawTrackType}|${t.isForcedNarrative}` : null;
+  const lang = langForTrack(t);
+  if (lang && lang.id !== S.settings.lang) { S.settings.lang = lang.id; saveSettings(); }
   S.sel = null;
   if (S.pausedByUs) { send({ type: 'play' }); S.pausedByUs = false; }
   loadSubtitles();
@@ -946,7 +1027,7 @@ document.addEventListener('keydown', (e) => {
     case 'ArrowLeft': e.preventDefault(); seekRelative(-1); break;
     case 'ArrowRight': e.preventDefault(); seekRelative(1); break;
     case 'r': case 'R': e.preventDefault(); seekRelative(0); break;
-    case 'p': case 'P': e.preventDefault(); togglePinyin(); break;
+    case 'p': case 'P': if (S.lang && S.lang.reading) { e.preventDefault(); togglePinyin(); } break;
   }
 });
 
@@ -954,7 +1035,6 @@ document.addEventListener('keydown', (e) => {
 platform.onTabsChanged(() => refreshTab());
 await loadStorage();
 render();
-loadDictionary();
 refreshTab();
 
 if (isDemo) {
@@ -965,11 +1045,11 @@ if (isDemo) {
   if (want) {
     const timer = setInterval(() => {
       const line = currentLine();
-      if (!S.dict || !line) return;
-      const seg = segment(line.text, S.dict).find((s) => s.word && s.text === want);
+      if (!S.engine || !line) return;
+      const seg = segmentsFor(line).find((s) => s.word && s.text === want);
       clearInterval(timer);
       if (seg) {
-        selectWord(seg.start, seg.text, line);
+        selectWord(seg, line);
         if (p.get('paused') !== 'off') { S.pausedByUs = true; renderPausedNote(); }
       }
     }, 100);

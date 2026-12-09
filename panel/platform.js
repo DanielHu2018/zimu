@@ -2,8 +2,12 @@
 // panel can be previewed (and visually checked) outside Netflix: open
 // panel/panel.html?demo in the extension, or serve the folder and open it directly.
 
+import { DEFAULT_INDEX_URL } from './packs.js';
+
 const NETFLIX = /^https:\/\/www\.netflix\.com\//;
 const params = new URLSearchParams(location.search);
+// ?packs=local reads packs built by `npm run build:packs` from dist-packs/ (development).
+const packIndexUrl = params.get('packs') === 'local' ? new URL('../dist-packs/index.json', import.meta.url).href : DEFAULT_INDEX_URL;
 const hasChrome = typeof chrome !== 'undefined' && chrome.tabs && chrome.storage;
 export const isDemo = !hasChrome || params.has('demo');
 
@@ -51,6 +55,7 @@ function chromePlatform() {
       return r.text();
     },
     dictUrl: chrome.runtime.getURL('data/cedict.txt'),
+    packIndexUrl,
   };
 }
 
@@ -95,6 +100,22 @@ Really? Then I’ll pick the movie.
 00:12:19.000 --> 00:12:21.000
 Whatever you like.
 `;
+// Other demo languages: ?demo&lang=ja (same timings as the Chinese sample).
+const DEMO_LINES = {
+  yue: ['你今日點解咁開心呀？', '因為我終於搵到工作喇！', '我哋聽日一齊去睇戲啦', '好呀，我請客。', '真係？咁我揀戲。', '隨便你。'],
+  ja: ['今日はどうしてそんなに嬉しいの？', 'やっと仕事が見つかったから！', '明日一緒に映画を見に行こうよ', 'いいね、私がおごるよ。', '本当？じゃあ映画は私が選ぶ。', 'お好きにどうぞ。'],
+  ko: ['오늘 왜 그렇게 기분이 좋아?', '드디어 일자리를 구했거든!', '내일 같이 영화 보러 가자', '좋아, 내가 살게.', '정말? 그럼 영화는 내가 고를게.', '마음대로 해.'],
+  es: ['¿Por qué estás tan feliz hoy?', '¡Porque por fin encontré trabajo!', 'Vamos al cine juntos mañana', 'Vale, yo invito.', '¿En serio? Entonces elijo la película.', 'Como quieras.'],
+  fr: ['Pourquoi es-tu si heureux aujourd’hui ?', 'Parce que j’ai enfin trouvé du travail !', 'Allons voir un film ensemble demain', 'D’accord, c’est moi qui invite.', 'Vraiment ? Alors je choisis le film.', 'Comme tu veux.'],
+  it: ['Perché sei così felice oggi?', 'Perché finalmente ho trovato lavoro!', 'Andiamo al cinema insieme domani', 'Va bene, offro io.', 'Davvero? Allora scelgo io il film.', 'Come vuoi.'],
+  pt: ['Por que você está tão feliz hoje?', 'Porque finalmente encontrei trabalho!', 'Vamos ao cinema juntos amanhã', 'Tá bom, eu pago.', 'Sério? Então eu escolho o filme.', 'Como quiser.'],
+  de: ['Warum bist du heute so glücklich?', 'Weil ich endlich Arbeit gefunden habe!', 'Lass uns morgen zusammen ins Kino gehen', 'Gut, ich lade dich ein.', 'Wirklich? Dann suche ich den Film aus.', 'Wie du willst.'],
+};
+const DEMO_LANG_DESC = { yue: 'Cantonese', ja: 'Japanese', ko: 'Korean', es: 'Spanish', fr: 'French', it: 'Italian', pt: 'Portuguese', de: 'German' };
+const DEMO_LANG_CODE = { yue: 'zh-HK' };
+const demoVtt = (lines) => 'WEBVTT\n\n' + DEMO_ZH.split('\n\n').slice(1).filter((b) => b.trim())
+  .map((b, i) => `${b.split('\n')[0]}\n${lines[i]}`).join('\n\n') + '\n';
+
 const DEMO_SAVED = [
   ['电影', 'diàn yǐng', ['movie', 'film'], '我们明天一起去看电影吧', 'Let’s go see a movie together tomorrow.', 'S1 E4 · 12:09'],
   ['终于', 'zhōng yú', ['at last', 'finally'], '因为我终于找到工作了！', 'Because I finally found a job!', 'S1 E4 · 12:06'],
@@ -128,7 +149,11 @@ function demoPlatform() {
       let paused = params.get('playing') !== '1';
       let last = performance.now();
       const emit = (m) => setTimeout(() => msgL.forEach((cb) => cb(m)), 0);
-      const tracks = [
+      const dl = params.get('lang');
+      const tracks = DEMO_LINES[dl] ? [
+        { id: `demo-${dl}`, language: DEMO_LANG_CODE[dl] || dl, languageDescription: DEMO_LANG_DESC[dl], rawTrackType: 'subtitles', isForcedNarrative: false, formats: [{ fmt: 'webvtt-lssdh-ios8', urls: [`demo:${dl}`] }], imageOnly: false },
+        { id: 'en', language: 'en', languageDescription: 'English', rawTrackType: 'subtitles', isForcedNarrative: false, formats: [{ fmt: 'webvtt-lssdh-ios8', urls: ['demo:en'] }], imageOnly: false },
+      ] : [
         { id: 'zh-hans', language: 'zh-Hans', languageDescription: 'Chinese (Simplified)', rawTrackType: 'subtitles', isForcedNarrative: false, formats: [{ fmt: 'webvtt-lssdh-ios8', urls: ['demo:zh'] }], imageOnly: false },
         { id: 'zh-hant', language: 'zh-Hant', languageDescription: 'Chinese (Traditional)', rawTrackType: 'subtitles', isForcedNarrative: false, formats: [], imageOnly: true },
         { id: 'en', language: 'en', languageDescription: 'English', rawTrackType: 'subtitles', isForcedNarrative: false, formats: [{ fmt: 'webvtt-lssdh-ios8', urls: ['demo:en'] }], imageOnly: false },
@@ -164,10 +189,13 @@ function demoPlatform() {
     async fetchText(url) {
       if (url === 'demo:zh') return DEMO_ZH;
       if (url === 'demo:en') return DEMO_EN;
+      const m = /^demo:(\w+)$/.exec(url);
+      if (m && DEMO_LINES[m[1]]) return demoVtt(DEMO_LINES[m[1]]);
       const r = await fetch(url);
       return r.text();
     },
     dictUrl: hasChrome ? chrome.runtime.getURL('data/cedict.txt') : new URL('../data/cedict.txt', import.meta.url).href,
+    packIndexUrl,
   };
 }
 

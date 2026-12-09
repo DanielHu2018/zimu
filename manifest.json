@@ -3,30 +3,58 @@
   "name": "Zìmù",
   "short_name": "Zìmù",
   "version": "1.0.0",
-  "description": "Turn Netflix's Chinese subtitles into a clickable side panel for learning Mandarin.",
-  "permissions": ["sidePanel", "storage"],
+  "description": "Turn Netflix subtitles into a clickable side panel for learning Chinese, Cantonese, Japanese, Korean, Spanish, French, Italian, Portuguese and German.",
+  "permissions": [
+    "sidePanel",
+    "storage"
+  ],
   "host_permissions": [
     "https://www.netflix.com/*",
     "https://*.nflxvideo.net/*",
-    "https://*.nflxso.net/*"
+    "https://*.nflxso.net/*",
+    "https://github.com/*",
+    "https://objects.githubusercontent.com/*",
+    "https://release-assets.githubusercontent.com/*"
   ],
-  "background": { "service_worker": "background.js" },
-  "side_panel": { "default_path": "panel/panel.html" },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "side_panel": {
+    "default_path": "panel/panel.html"
+  },
   "action": {
     "default_title": "Open Zìmù",
-    "default_icon": { "16": "icons/icon16.png", "32": "icons/icon32.png", "48": "icons/icon48.png", "128": "icons/icon128.png" }
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
   },
-  "icons": { "16": "icons/icon16.png", "32": "icons/icon32.png", "48": "icons/icon48.png", "128": "icons/icon128.png" },
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
   "content_scripts": [
     {
-      "matches": ["https://www.netflix.com/*"],
-      "js": ["content/netflix-main.js"],
+      "matches": [
+        "https://www.netflix.com/*"
+      ],
+      "js": [
+        "content/netflix-main.js"
+      ],
       "run_at": "document_start",
       "world": "MAIN"
     },
     {
-      "matches": ["https://www.netflix.com/*"],
-      "js": ["content/netflix-bridge.js"],
+      "matches": [
+        "https://www.netflix.com/*"
+      ],
+      "js": [
+        "content/netflix-bridge.js"
+      ],
       "run_at": "document_start"
     }
   ]

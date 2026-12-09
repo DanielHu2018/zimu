@@ -210,3 +210,21 @@ button { cursor: pointer; }
 /* Saved: empty list, disabled export */
 .saved-empty { margin: 24px 6px 0; text-align: center; font-size: 14px; line-height: 1.55; color: var(--muted); }
 .btn-primary:disabled { opacity: 0.5; cursor: default; }
+
+/* Languages: the subtitle font follows the language of the current track
+   (data-script on .panel and on each saved card). Same sizes as the Chinese design. */
+#cardNotes, #cardExtras { display: flex; flex-direction: column; gap: 4px; }
+.panel[data-script="yue"] :is(.word, .punct, .card-hz, .char-hz, .row-zh, .also-word .zh),
+.saved[data-script="yue"] :is(.saved-hz, .saved-sentence) { font-family: 'Noto Serif HK', 'Noto Serif SC', serif; }
+.panel[data-script="ja"] :is(.word, .punct, .card-hz, .char-hz, .row-zh, .also-word .zh),
+.saved[data-script="ja"] :is(.saved-hz, .saved-sentence) { font-family: 'Noto Serif JP', 'Noto Serif SC', serif; }
+.panel[data-script="ko"] :is(.word, .punct, .card-hz, .char-hz, .row-zh, .also-word .zh),
+.saved[data-script="ko"] :is(.saved-hz, .saved-sentence) { font-family: 'Noto Serif KR', serif; }
+.panel[data-script="latin"] :is(.word, .punct, .card-hz, .char-hz, .row-zh, .also-word .zh),
+.saved[data-script="latin"] :is(.saved-hz, .saved-sentence) { font-family: 'Noto Serif', Georgia, serif; }
+/* Space-separated scripts read better a little smaller, with the word gap kept. */
+.panel:is([data-script="latin"], [data-script="ko"]) .word .hz { font-size: 24px; }
+.panel:is([data-script="latin"], [data-script="ko"]) .punct { font-size: 24px; }
+.panel[data-script="latin"] .card-hz { font-size: 30px; }
+/* Keep words without a reading (kana, particles) on the same baseline as their neighbours. */
+.show-pinyin .word .py:empty::before { content: "\00a0"; }

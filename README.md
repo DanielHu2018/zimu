@@ -1,6 +1,8 @@
 # Zìmù
 
-A Chrome extension (Manifest V3) for learning Mandarin from Netflix. A side panel shows the current Chinese subtitle line; every word is clickable (pinyin, definitions, measure words, character breakdown), clicking pauses the video, and words can be saved and exported for Anki.
+A Chrome extension (Manifest V3) for learning languages from Netflix. A side panel shows the current subtitle line; every word is clickable (reading, definitions, dictionary form, character breakdown), clicking pauses the video, and words can be saved and exported for Anki.
+
+**Languages:** Chinese (Mandarin, pinyin), Cantonese (Jyutping), Japanese (furigana), Korean (romanization), Spanish, French, Italian, Portuguese, German. Pick a subtitle track in that language in the panel; the English line comes from Netflix's English track.
 
 The design and build spec live in `zimu-handoff/` (`SPEC.md`, `DESIGN.md`, `mockups/`).
 
@@ -8,11 +10,26 @@ The design and build spec live in `zimu-handoff/` (`SPEC.md`, `DESIGN.md`, `mock
 1. `chrome://extensions` → Developer mode → **Load unpacked** → pick this folder.
 2. Open a Netflix episode and click the Zìmù toolbar icon. If Netflix was already open, reload that tab once.
 
-`data/cedict.txt` and `fonts/` are generated and committed, so no build is needed to load it. To regenerate: `npm install && npm run build`.
+Chinese works offline straight away (`data/cedict.txt` is bundled). Every other language downloads its dictionary pack the first time you pick a track in it, then works offline.
+
+## Language packs (built in the cloud)
+- `.github/workflows/packs.yml` builds the packs on GitHub Actions (monthly, or **Actions → Build language packs → Run workflow**) and publishes them to the [`packs` release](https://github.com/DanielHu2018/zimu/releases/tag/packs) with an `index.json` (file, size, SHA-256 for each pack).
+- The panel (`panel/packs.js`) downloads a pack on first use, checks its SHA-256, and caches it in Cache Storage. A new build is picked up automatically (the index changes the hash).
+- Pack contents (`lib/pack.js` container, gzipped):
+
+| Pack | Data | Words split by | Reading |
+|---|---|---|---|
+| `yue` | CC-Canto + CC-CEDICT Cantonese readings, Noto Serif HK | longest dictionary match | Jyutping in context (to-jyutping) |
+| `ja` | JMdict, KANJIDIC2, kuromoji IPADIC, Noto Serif JP | kuromoji, verbs regrouped with endings | furigana |
+| `ko` | Wiktionary (kaikki.org) + conjugation tables, Noto Serif KR | spaces; particles and endings stripped to the lemma | Revised Romanization |
+| `es` `fr` `it` `pt` `de` | Wiktionary (kaikki.org), inflected forms → lemma | letters; elisions (l'homme) split | – |
+
+- Build locally instead: `npm run build:packs [ids...]` (downloads sources into `.data-cache/`, writes `dist-packs/` and unpacked copies in `build/packs/` used by the tests). Open the panel with `?packs=local` to use them.
 
 ## Develop
-- `npm test`: node tests for subtitle parsing, pinyin, segmentation, dictionary cleanup and the MAIN-world hooks.
-- Preview without Netflix: open `panel/panel.html?demo` inside the extension, or serve the repo (`python -m http.server`) and open `/panel/panel.html?demo`. Params: `theme=dark`, `pinyin=on`, `english=shown|off`, `select=电影`, `tab=saved`, `saved=demo`, `connected=off`, `playing=1`, `t=<seconds>`.
+- `npm test`: node tests for subtitle parsing, dictionaries, every language engine (those needing a built pack skip if it isn't there) and the MAIN-world hooks.
+- `npm run build` regenerates the bundled Chinese dictionary, fonts and `vendor/` (kuromoji with a small loader patch, to-jyutping).
+- Preview without Netflix: open `panel/panel.html?demo` inside the extension, or serve the repo (`python -m http.server`) and open `/panel/panel.html?demo`. Params: `lang=yue|ja|ko|es|fr|it|pt|de`, `packs=local`, `theme=dark`, `pinyin=on`, `english=shown|off`, `select=<word>`, `tab=saved`, `saved=demo`, `connected=off`, `playing=1`, `t=<seconds>`.
 
 ## Netflix subtitle capture (differs from SPEC.md §4)
 SPEC.md §4 describes Netflix's older manifest (`timedtexttracks[]` / `ttDownloadables`). In mid-2026 Netflix moved to a v4 manifest:
@@ -25,11 +42,12 @@ SPEC.md §4 describes Netflix's older manifest (`timedtexttracks[]` / `ttDownloa
 | Path | |
 |---|---|
 | `manifest.json`, `background.js` | MV3 manifest; toolbar click opens the side panel |
-| `content/netflix-main.js` | MAIN world: requests WebVTT, reads `timedtexttracks`, seeks via Netflix's player API |
+| `content/netflix-main.js` | MAIN world: requests WebVTT, reads subtitle tracks, seeks via Netflix's player API |
 | `content/netflix-bridge.js` | Isolated world: port to the panel, playback time, play/pause, DOM-line fallback |
-| `panel/` | Side panel (`panel.css` = mockup `tokens.css` + `panel.css` + a marked additions block) |
-| `lib/` | `subtitles.js`, `dictionary.js`, `pinyin.js` (pure, shared by panel and tests) |
-| `scripts/` | `build-dict.mjs` (CC-CEDICT → `data/cedict.txt`), `build-fonts.mjs` (@fontsource → `fonts/`) |
+| `panel/` | Side panel (`panel.css` = mockup `tokens.css` + `panel.css` + a marked additions block); `packs.js` downloads packs, `engines.js` loads a language engine |
+| `lib/` | Subtitles, the CEDICT core, `pack.js`, and `langs/` (registry plus one engine per language family) |
+| `vendor/` | kuromoji (patched loader) and to-jyutping, copied by `scripts/vendor.mjs` |
+| `scripts/` | Bundled data/fonts builders, `build-packs.mjs` and `packs/*.mjs` (one converter per pack) |
 
 ## Licenses
-CC-CEDICT: CC BY-SA 4.0 (`data/CEDICT-LICENSE.txt`). Nunito, Noto Serif SC: SIL OFL (`fonts/LICENSE-*`).
+CC-CEDICT: CC BY-SA 4.0 (`data/CEDICT-LICENSE.txt`). Nunito, Noto Serif SC/HK/JP/KR, Noto Serif: SIL OFL (`fonts/LICENSE-*`, and inside packs). kuromoji: Apache-2.0; to-jyutping: BSD-2-Clause (`vendor/`). Pack data licenses (CC-Canto/CC-CEDICT CC BY-SA, JMdict/KANJIDIC2 CC BY-SA 4.0, Wiktionary CC BY-SA 4.0 + GFDL) ship inside each pack as `LICENSE.txt`.

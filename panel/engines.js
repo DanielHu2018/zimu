@@ -1,0 +1,68 @@
+// Loads a language engine on demand: Chinese from the bundled dictionary, every other
+// language from its downloadable pack.
+import { createZh, createYue } from '../lib/langs/zh.js';
+import { createJa } from '../lib/langs/ja.js';
+import { createKo } from '../lib/langs/ko.js';
+import { createLatin } from '../lib/langs/latin.js';
+import { LATIN_IDS } from '../lib/langs/registry.js';
+import { textOf } from '../lib/pack.js';
+import { registerPackFonts } from './packs.js';
+
+function loadScript(src) {
+  return new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = src;
+    s.onload = resolve;
+    s.onerror = () => reject(new Error(`could not load ${src}`));
+    document.head.append(s);
+  });
+}
+
+async function buildJa(files) {
+  if (!self.kuromoji) await loadScript(new URL('../vendor/kuromoji.js', import.meta.url).href);
+  self.__zimuKuromojiFile = (name) => {
+    const f = files.get(`kuromoji/${name}`);
+    if (!f) throw new Error(`missing tokenizer file ${name}`);
+    return f.slice().buffer;
+  };
+  const tokenizer = await new Promise((resolve, reject) => {
+    self.kuromoji.builder({ dicPath: 'kuromoji/' }).build((err, t) => (err ? reject(err) : resolve(t)));
+  });
+  return createJa({ jmdictText: textOf(files, 'jmdict.txt'), kanjiText: textOf(files, 'kanji.txt'), tokenizer });
+}
+
+/**
+ * @param {{ dictUrl: string, packs: { load: Function } }} deps
+ */
+export function createEngineLoader({ dictUrl, packs }) {
+  const engines = new Map();
+
+  async function build(id, onProgress) {
+    if (id === 'zh') {
+      const r = await fetch(dictUrl);
+      return createZh(await r.text());
+    }
+    const { files } = await packs.load(id, onProgress);
+    registerPackFonts(files);
+    if (id === 'yue') {
+      const J = await import('../vendor/to-jyutping.mjs');
+      return createYue(textOf(files, 'yue.txt'), J.default);
+    }
+    if (id === 'ja') return buildJa(files);
+    if (id === 'ko') return createKo({ koText: textOf(files, 'ko.txt'), formsText: textOf(files, 'forms.txt') });
+    if (LATIN_IDS.includes(id)) return createLatin({ id, dictText: textOf(files, 'dict.txt'), formsText: textOf(files, 'forms.txt') });
+    throw new Error(`no engine for ${id}`);
+  }
+
+  /** Promise of the engine for a language id (cached; a failed load can be retried). */
+  function load(id, onProgress) {
+    if (!engines.has(id)) {
+      const p = build(id, onProgress);
+      engines.set(id, p);
+      p.catch(() => engines.delete(id));
+    }
+    return engines.get(id);
+  }
+
+  return { load };
+}

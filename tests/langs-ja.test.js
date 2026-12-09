@@ -1,0 +1,58 @@
+// Needs the built Japanese pack (node scripts/build-packs.mjs ja); skipped otherwise.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import { createJa, kataToHira } from '../lib/langs/ja.js';
+
+const dir = fileURLToPath(new URL('../build/packs/ja/', import.meta.url));
+const built = existsSync(dir + 'jmdict.txt');
+const require = createRequire(import.meta.url);
+
+let engine;
+async function getEngine() {
+  if (engine) return engine;
+  const kuromoji = require('kuromoji');
+  const tokenizer = await new Promise((res, rej) => kuromoji.builder({ dicPath: fileURLToPath(new URL('../node_modules/kuromoji/dict/', import.meta.url)) }).build((e, t) => (e ? rej(e) : res(t))));
+  engine = createJa({ jmdictText: readFileSync(dir + 'jmdict.txt', 'utf8'), kanjiText: readFileSync(dir + 'kanji.txt', 'utf8'), tokenizer });
+  return engine;
+}
+const words = (segs) => segs.filter((s) => s.word).map((s) => s.text);
+
+test('kataToHira', () => {
+  assert.equal(kataToHira('タベル・カタカナ'), 'たべる・かたかな');
+});
+
+test('groups verbs with their endings and adds furigana', { skip: !built }, async () => {
+  const e = await getEngine();
+  const segs = e.segment('私は昨日映画を見ました。');
+  assert.deepEqual(words(segs), ['私', 'は', '昨日', '映画', 'を', '見ました']);
+  const eiga = segs.find((s) => s.text === '映画');
+  assert.equal(eiga.reading, 'えいが');
+  assert.equal(segs.find((s) => s.text === 'は').reading, ''); // no furigana on kana
+  assert.equal(words(e.segment('ご飯を食べている')).at(-1), '食べている');
+});
+
+test('card shows the dictionary form, kana and kanji tiles', { skip: !built }, async () => {
+  const e = await getEngine();
+  const line = 'ご飯を食べている';
+  const seg = e.segment(line).find((s) => s.text === '食べている');
+  const c = e.card(line, seg);
+  assert.equal(c.headword, '食べる');
+  assert.equal(c.reading, 'たべる');
+  assert.ok(c.blocks[0].defs[0].includes('to eat'));
+  assert.deepEqual(c.notes, [{ label: 'Seen as:', value: '食べている' }]);
+  assert.equal(c.tiles[0].text, '食');
+  assert.match(c.tiles[0].def, /eat/);
+});
+
+test('reading disambiguates homographs', { skip: !built }, async () => {
+  const e = await getEngine();
+  const line = '今日は行かない';
+  const seg = e.segment(line).find((s) => s.text.startsWith('行'));
+  const c = e.card(line, seg);
+  assert.equal(c.headword, '行く');
+  assert.match(c.reading, /^(い|ゆ)く$/);
+  assert.ok(c.blocks[0].defs.some((d) => d.includes('to go')));
+});
