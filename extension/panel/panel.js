@@ -849,7 +849,7 @@ function openSpeedMenu() {
   renderSpeedMenu();
   menu.hidden = false;
   $('speedChip').setAttribute('aria-expanded', 'true');
-  motion(menu, [{ opacity: 0, transform: 'translateX(-50%) translateY(4px) scale(0.96)' }, { opacity: 1, transform: 'translateX(-50%)' }], 160);
+  motion(menu, [{ opacity: 0, transform: 'translateX(-50%) translateY(-4px) scale(0.96)' }, { opacity: 1, transform: 'translateX(-50%)' }], 160);
   (menu.querySelector('[aria-selected="true"]') || menu.firstElementChild)?.focus();
 }
 function closeSpeedMenu(refocus) {
