@@ -29,6 +29,12 @@ ask before changing the design.
 - Tour: `panel/tour.js` + `TOUR_STEPS` in panel.js; auto-starts once (`settings.tourDone`), never
   in demo unless `?demo&tour`. Adding a panel feature? Add a tour step for it.
 - Toolbar badge = saved words due (background.js, `alarms` every 30 min).
+- Sync (background.js only): saved `zs:*` (60 KB), known `zk:*` (26 KB, compact text), progress
+  per computer `zp:<deviceId>` (others summed into local `statsOthers`). Settings gear: theme,
+  quiz frequency, badge, sync on/off, JSON backup/restore, resets, CSV export.
+- Anki export = real .apkg (`lib/apkg.js` + `lib/zip.js`, sql.js vendored; manifest CSP allows
+  `wasm-unsafe-eval`). Stable note guid from word+sentence so re-imports update.
+- Cantonese tags: yue pack `freq.txt` counted from HKCanCor (`scripts/lib/levels.mjs`).
 - `background.js` is an ES module; it alone mirrors saved words to `chrome.storage.sync`.
 - Difficulty data: `extension/data/hsk.txt` (bundled, `npm run build:hsk`); JLPT and subtitle
   frequency ship in packs as `levels.txt` / `freq.txt` (`scripts/lib/levels.mjs`).
