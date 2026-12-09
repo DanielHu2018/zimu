@@ -303,7 +303,11 @@ function onState(msg) {
 }
 
 function onTime(msg) {
-  S.t = Number(msg.t) || 0;
+  const t = Number(msg.t) || 0;
+  // Just after a seek the page can still report the old time: keep the target so the
+  // line doesn't flick back to the previous one and forward again.
+  const settling = Date.now() - (S.seekSentAt || 0) < 1000 && Math.abs(t - S.seekTarget) > 1;
+  if (!settling) S.t = t;
   S.hasVideo = !!msg.hasVideo;
   const paused = !!msg.paused;
   // The user resumed playback themselves: the card's "paused for you" no longer applies.
@@ -695,12 +699,13 @@ const sameSeg = (a, b) => a && b && a.start === b.start && a.text === b.text;
 
 function renderLine() {
   const line = currentLine();
-  const selKey = S.sel ? `${S.sel.seg.start}|${S.sel.seg.text}|${S.sel.sentence}` : '';
-  const key = `${line ? line.text : ''}|${line ? line.index : ''}|${selKey}|${S.engine ? S.engine.id : ''}`;
+  const key = `${line ? line.text : ''}|${line ? line.index : ''}|${S.engine ? S.engine.id : ''}`;
   if (key !== S.lineKey) {
+    const newLine = !line || line.text !== S.lastLineText || line.index !== S.lastLineIndex;
     S.lineKey = key;
     if (!line || line.text !== S.lastLineText) S.enRevealed = false;
     S.lastLineText = line ? line.text : '';
+    S.lastLineIndex = line ? line.index : null;
     const box = $('line');
     if (!line) {
       const waiting = S.cues.length ? 'The first line will show up here.' : '';
@@ -716,6 +721,7 @@ function renderLine() {
           b.setAttribute('aria-pressed', String(!!selected));
           b.append(el('span', 'py', seg.reading || ''), el('span', 'hz', seg.text));
           b.addEventListener('click', () => selectWord(seg, line));
+          b.zimuSeg = seg;
           nodes.push(b);
         } else {
           seg.text.split('\n').forEach((part, i) => {
@@ -728,9 +734,24 @@ function renderLine() {
     }
     fitOverlayLine();
     fitSidebarLine();
+    if (newLine && line) motion(box, [{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], 200);
+  } else {
+    // Same line, different selection: update the highlight in place (no rebuild, no flicker).
+    for (const b of $('line').querySelectorAll('.word')) {
+      const selected = !!(S.sel && line && S.sel.sentence === line.text && sameSeg(S.sel.seg, b.zimuSeg));
+      if (b.getAttribute('aria-pressed') !== String(selected)) b.setAttribute('aria-pressed', String(selected));
+    }
   }
   renderEnglish();
   renderNotice();
+}
+
+// ---------------------------------------------------------------- motion
+const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)');
+/** Run a short Web Animation unless the user asked for reduced motion. */
+function motion(node, frames, ms, opts = {}) {
+  if ((calm && calm.matches) || !node.animate || !node.isConnected) return null;
+  return node.animate(frames, { duration: ms, easing: 'cubic-bezier(0.2, 0, 0, 1)', ...opts });
 }
 
 function englishText() {
@@ -758,7 +779,10 @@ function renderEnglish() {
   const status = mode !== 'off' && !text && currentLine() ? EN_STATUS_TEXT[S.enStatus] : '';
   btn.hidden = mode === 'off' || (!text && !status);
   btn.disabled = !text;
-  $('enText').textContent = text;
+  if ($('enText').textContent !== text) {
+    $('enText').textContent = text;
+    if (text) motion($('enText'), [{ opacity: 0 }, { opacity: 1 }], 200);
+  }
   $('enText').hidden = !text;
   const revealed = mode === 'shown' || S.enRevealed;
   btn.setAttribute('aria-pressed', String(revealed));
@@ -998,7 +1022,51 @@ function labelLine(x) {
   return div;
 }
 
+let cardAnim = null;
+let cardWordKey = '';
 function renderCard() {
+  const card = $('card');
+  if (cardAnim) { cardAnim.cancel(); cardAnim = null; }
+  const shown = !card.hidden;
+  const before = shown ? card.getBoundingClientRect().height : 0;
+  const key = S.sel ? `${S.sel.seg.start}|${S.sel.seg.text}|${S.sel.sentence}` : '';
+  const changed = key !== cardWordKey;
+  cardWordKey = key;
+  if (!S.sel && shown && before) {
+    // Closing: fold the card away, then hide it (unless a word was picked meanwhile).
+    const a = foldCard(card, before, 0, 'forwards'); // hold the folded state until hidden
+    if (a) {
+      cardAnim = a;
+      a.onfinish = () => {
+        if (cardAnim === a) cardAnim = null;
+        if (!S.sel) renderCardContent();
+        a.cancel();
+      };
+      return;
+    }
+  }
+  renderCardContent();
+  if (card.hidden || !changed) return;
+  const after = card.getBoundingClientRect().height;
+  if (!shown) cardAnim = foldCard(card, 0, after);
+  else {
+    if (Math.abs(after - before) > 1) cardAnim = foldCard(card, before, after);
+    for (const c of card.children) if (!c.hidden) motion(c, [{ opacity: 0.25 }, { opacity: 1 }], 220);
+  }
+  if (cardAnim) cardAnim.onfinish = () => { cardAnim = null; };
+}
+
+/** Animate the card's height between two sizes (0 = folded away, padding and margin too).
+ * flexShrink 0: the card is a flex item of the panel, and overflow:hidden would let it be squashed. */
+function foldCard(card, from, to, fill = 'none') {
+  const cs = getComputedStyle(card);
+  const open = { height: `${to || from}px`, paddingTop: cs.paddingTop, paddingBottom: cs.paddingBottom, marginTop: cs.marginTop, opacity: 1 };
+  const shut = { height: '0px', paddingTop: '0px', paddingBottom: '0px', marginTop: '0px', opacity: 0 };
+  const frame = (h) => (h ? { ...open, height: `${h}px` } : shut);
+  return motion(card, [{ ...frame(from), overflow: 'hidden', flexShrink: 0 }, { ...frame(to), overflow: 'hidden', flexShrink: 0 }], from && to ? 200 : 220, { fill });
+}
+
+function renderCardContent() {
   const card = $('card');
   if (!S.sel) { card.hidden = true; card.style.maxHeight = ''; if (synth) synth.cancel(); return; }
   card.hidden = false;
@@ -1279,6 +1347,8 @@ function seekTo(seconds) {
   if (!Number.isFinite(seconds)) return;
   const target = seconds + 0.05; // land inside the cue, not on its edge
   send({ type: 'seek', seconds: target });
+  S.seekSentAt = Date.now();
+  S.seekTarget = target;
   noteSeek(S.autoPauseSt, S.cues, target, Date.now());
   S.t = target;
   renderTime();

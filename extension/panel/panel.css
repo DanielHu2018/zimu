@@ -94,6 +94,7 @@ button { cursor: pointer; }
 .word { border: 0; border-radius: 12px; padding: 3px 5px 5px; display: flex; flex-direction: column; align-items: center; background: transparent; color: var(--text); font-family: 'Noto Serif SC', serif; }
 .word:hover { background: var(--tint); }
 .word[aria-pressed="true"] { background: var(--tint); color: var(--acc-text); }
+.word { transition: background-color 0.18s ease, color 0.18s ease; }
 .word .py { display: none; font-family: Nunito, sans-serif; font-size: 11px; font-weight: 600; color: var(--dim); line-height: 1.3; }
 .show-pinyin .word .py { display: block; }
 .word .hz { font-size: 28px; line-height: 1.4; font-weight: 500; }
@@ -111,6 +112,8 @@ button { cursor: pointer; }
 .chip { flex: none; display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--raised); color: var(--muted); font-size: 12px; font-weight: 700; white-space: nowrap; }
 .chip[aria-pressed="true"], .chip.on { background: var(--tint); color: var(--acc-text); }
 .chip:disabled { opacity: 0.45; cursor: default; }
+.chip, .save, .ctl { transition: background-color 0.18s ease, color 0.18s ease; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; } }
 .chip-icon { width: 30px; padding: 0; justify-content: center; }
 /* Speed: a chip showing the speed, with the real dropdown laid invisibly over it (a visible
    <select> is as wide as its longest option). */
@@ -161,6 +164,7 @@ button { cursor: pointer; }
 .rows { overflow-y: auto; display: flex; flex-direction: column; gap: 2px; padding: 0 10px 10px; }
 .row { display: grid; grid-template-columns: 42px minmax(0, 1fr); gap: 8px; align-items: baseline; text-align: left; border: 0; border-radius: 14px; padding: 8px 10px; background: transparent; color: var(--dim); }
 .row[aria-current="true"] { background: var(--tint); color: var(--text); }
+.row, .row-time, .row-en, .rw-py { transition: background-color 0.25s ease, color 0.25s ease; }
 .row-time { font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .row[aria-current="true"] .row-time { color: var(--acc-text); }
 .row-zh { font-family: 'Noto Serif SC', serif; font-size: 16px; line-height: 1.45; font-weight: 500; }
