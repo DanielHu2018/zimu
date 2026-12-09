@@ -167,6 +167,14 @@
     }
   });
 
+  // Mouse movement over the video shows the overlay's reading switch (throttled).
+  let lastMouse = 0;
+  document.addEventListener('mousemove', () => {
+    if (!frame || !frame.contentWindow || Date.now() - lastMouse < 250) return;
+    lastMouse = Date.now();
+    frame.contentWindow.postMessage({ zimuOverlay: 'mouse' }, new URL(chrome.runtime.getURL('')).origin);
+  }, { passive: true, capture: true });
+
   // Only the fullscreen element and its children are shown in fullscreen: follow it.
   document.addEventListener('fullscreenchange', () => {
     if (frame && !overlayHost().contains(frame)) overlayHost().appendChild(frame);

@@ -543,14 +543,27 @@ function fitOverlayLine() {
   if (!now || !line) return;
   now.style.removeProperty('--ov-size');
   const base = parseFloat(getComputedStyle(now).getPropertyValue('--ov-size')) || 28;
-  const avail = document.documentElement.clientWidth - 64; // box padding + frame gutter
+  const gutter = parseFloat(getComputedStyle(document.getElementById('app')).getPropertyValue('--tools-gutter')) || 0;
+  const avail = document.documentElement.clientWidth - 2 * gutter - 64; // side gutters + box padding
   let size = base;
   while (line.scrollWidth > avail && size > 14) {
     size -= 1;
     now.style.setProperty('--ov-size', `${size}px`);
   }
 }
+// Overlay: show the reading switch while the mouse moves over the video (the bridge
+// forwards mouse movement from the Netflix page) or over this frame.
+function nudgeOverlayTools() {
+  const app = document.getElementById('app');
+  app.classList.add('show-tools');
+  clearTimeout(nudgeOverlayTools.timer);
+  nudgeOverlayTools.timer = setTimeout(() => app.classList.remove('show-tools'), 2500);
+}
 if (OVERLAY) {
+  window.addEventListener('message', (e) => {
+    if (e.source === window.parent && e.origin === 'https://www.netflix.com' && e.data && e.data.zimuOverlay === 'mouse') nudgeOverlayTools();
+  });
+  document.addEventListener('mousemove', nudgeOverlayTools, { passive: true });
   window.addEventListener('resize', () => fitOverlayLine());
   document.fonts.addEventListener('loadingdone', () => fitOverlayLine());
 }

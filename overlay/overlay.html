@@ -32,9 +32,6 @@
   </section>
 
   <section class="now overlay-now" id="now" data-theme="dark" aria-label="Current line">
-    <div class="overlay-tools">
-      <button class="switch-btn" id="pinyinBtn" aria-pressed="false"><span id="readingLabel">Pinyin</span> <span class="switch" aria-hidden="true"></span></button>
-    </div>
     <div class="notice" id="trackNotice" hidden></div>
     <div class="line" id="line"></div>
     <button class="en" id="enBtn" aria-pressed="false" hidden>
@@ -42,6 +39,11 @@
       <span class="en-hint" id="enHint">Tap to reveal English</span>
     </button>
   </section>
+
+  <!-- Reading switch: separate from the box, shown only while the mouse moves. -->
+  <div class="overlay-tools" data-theme="dark">
+    <button class="switch-btn" id="pinyinBtn" aria-pressed="false"><span id="readingLabel">Pinyin</span> <span class="switch" aria-hidden="true"></span></button>
+  </div>
 </div>
 </body>
 </html>
