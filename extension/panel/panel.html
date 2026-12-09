@@ -124,10 +124,39 @@
       <div class="paused" id="pausedNote"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><ellipse cx="12" cy="16" rx="5" ry="4"/><circle cx="5.5" cy="10" r="2.2"/><circle cx="9.5" cy="6.5" r="2.2"/><circle cx="14.5" cy="6.5" r="2.2"/><circle cx="18.5" cy="10" r="2.2"/></svg>Paused for you. Closing this resumes playback.</div>
     </section>
 
+    <!-- Episode quiz: replaces the watching view while open -->
+    <section class="ep-quiz" id="epQuiz" aria-label="Episode quiz" hidden>
+      <div class="review-top">
+        <div class="review-progress" id="epProgress"></div>
+        <button class="close" id="epClose" aria-label="Stop the quiz" title="Stop the quiz (Esc)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      </div>
+      <div class="review-body" id="epBody">
+        <div class="saved review-card ep-card" id="epCard">
+          <div class="quiz-title" id="epKind"></div>
+          <div class="saved-sentence ep-line" id="epLine"></div>
+          <div class="ep-en" id="epEn" hidden></div>
+          <button class="chip ep-play" id="epPlay"><svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.2v13.6a1 1 0 0 0 1.5.9l10.6-6.8a1 1 0 0 0 0-1.7L9.5 4.3A1 1 0 0 0 8 5.2z"/></svg><span id="epPlayLabel">Play the line</span></button>
+        </div>
+        <div class="quiz-ask" id="epAsk"></div>
+        <div class="quiz-choices" id="epChoices"></div>
+        <div class="quiz-result" id="epResult" hidden></div>
+        <button class="btn-primary review-show" id="epNext" hidden>Next <kbd>Space</kbd></button>
+      </div>
+      <div class="review-done" id="epDone" hidden>
+        <div class="review-done-title" id="epDoneTitle"></div>
+        <div class="review-done-sub" id="epDoneSub"></div>
+        <div class="ep-done-actions">
+          <button class="btn-secondary" id="epAgain">Another round</button>
+          <button class="btn-primary" id="epBack">Back to watching</button>
+        </div>
+      </div>
+    </section>
+
     <section class="transcript" aria-label="Transcript">
       <div class="section-head">
         <div class="section-title">Transcript</div>
         <div class="section-tools">
+          <button class="chip ep-quiz-btn" id="epQuizBtn" title="Quiz yourself on the lines you've watched">Quiz<span class="ep-quiz-long"> this episode</span></button>
           <div class="small" id="autoScroll">Auto-scroll on</div>
           <button class="keys-btn" id="keysBtn" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2.5"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg></button>
         </div>

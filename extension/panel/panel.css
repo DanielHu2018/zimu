@@ -286,6 +286,25 @@ button { cursor: pointer; }
 .review-done-title { font-size: 20px; font-weight: 800; }
 .review-done-sub { font-size: 13px; color: var(--muted); margin-bottom: 10px; }
 
+/* Episode quiz (Lines tab): replaces the watching view while open */
+.ep-quiz-btn { height: 26px; padding: 0 10px; font-size: 11px; background: var(--surf); }
+#autoScroll { white-space: nowrap; }
+@media (max-width: 360px) { .ep-quiz-long { display: none; } }
+.panel.ep-quiz-open #viewWatch > :not(#epQuiz) { display: none; }
+.ep-quiz { display: flex; flex-direction: column; gap: 12px; padding: 0 14px 18px; }
+.ep-quiz[hidden] { display: none; }
+.ep-card { min-height: 0; gap: 10px; }
+.ep-line { font-size: 22px; line-height: 1.6; color: var(--text); }
+.ep-line .ep-hidden { display: block; font-family: Nunito, system-ui, sans-serif; font-size: 14px; line-height: 1.45; font-weight: 700; color: var(--dim); }
+.ep-gap { display: inline-block; min-width: 2.2em; border-bottom: 2px dashed var(--acc); color: transparent; }
+.ep-gap.done { color: var(--acc-text); background: var(--tint); border-bottom: 0; border-radius: 6px; padding: 0 3px; }
+.ep-en { font-size: 14px; line-height: 1.45; color: var(--muted); }
+.ep-en[hidden] { display: none; }
+.ep-play { align-self: flex-start; background: var(--raised); }
+.ep-play.playing { background: var(--tint); color: var(--acc-text); }
+.ep-quiz .quiz-choice { background: var(--surf); }
+.ep-done-actions { display: flex; gap: 8px; }
+
 /* ---------- Not connected ---------- */
 .empty { flex: 1 1 auto; display: flex; flex-direction: column; justify-content: center; padding: 0 28px 70px; gap: 26px; }
 .empty-hero { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }

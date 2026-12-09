@@ -5,7 +5,7 @@ import { CATEGORIES, guessFromDefs } from '../lib/langs/category.js';
 import { savedFromCsv } from '../lib/csv.js';
 import { SPEEDS, nextSpeed, speedLabel, createAutoPauseState, noteSeek, autoPauseStep } from '../lib/playback.js';
 import { pickVoice } from '../lib/speech.js';
-import { EVERY, CAUGHT, nextKind, makeQuestion, availableKinds, isRight } from '../lib/quiz.js';
+import { EVERY, CAUGHT, nextKind, makeQuestion, availableKinds, isRight, shuffle } from '../lib/quiz.js';
 import { dueItems, dueCount, schedule, previewIntervals, intervalLabel, nextDue, GRADES } from '../lib/review.js';
 import { platform, isDemo, MODE } from './platform.js';
 import { createPackStore } from './packs.js';
@@ -77,6 +77,8 @@ const S = {
   quizScore: null, // { movie, right, total }
   quizCount: 0, // lines since the last check (only the view running the quiz counts)
   quizLastKind: null,
+  ep: null, // episode quiz: { items: [{ i, kind, q }], n, right, answer, lastRight, playing }
+  epQuizAt: 0, // when the sidebar last showed an episode quiz question (shared via storage)
   autoPause: false, // sidebar only, so the on-video line doesn't pause twice
   autoPauseSt: createAutoPauseState(),
   // ui
@@ -97,7 +99,8 @@ const S = {
 
 // ================================================================ storage
 async function loadStorage() {
-  const got = await platform.storageGet(['settings', 'saved', 'syncStatus', 'known', 'quiz']);
+  const got = await platform.storageGet(['settings', 'saved', 'syncStatus', 'known', 'quiz', 'epQuizAt']);
+  S.epQuizAt = got.epQuizAt || 0;
   if (got.quiz) { S.quiz = got.quiz.live || null; S.quizScore = got.quiz.score || null; }
   S.known = got.known && typeof got.known === 'object' ? got.known : {};
   S.syncStatus = got.syncStatus || null;
@@ -121,6 +124,7 @@ platform.onStorageChanged((changes) => {
       if (next !== S.trackId) { S.trackId = next; S.trackAuto = false; S.sel = null; loadSubtitles(); }
     }
   }
+  if (changes.epQuizAt) S.epQuizAt = changes.epQuizAt.newValue || 0;
   if (changes.quiz) {
     const v = changes.quiz.newValue || {};
     S.quiz = v.live || null;
@@ -351,6 +355,7 @@ function onTime(msg) {
   if (Number.isFinite(rate) && rate > 0 && rate !== S.rate) { S.rate = rate; renderStudy(); }
   renderTime();
   stepQuiz();
+  stepEpClip();
   updateCurrent();
   if (S.trackId === DOM_TRACK) renderEnglish(); // fallback mode: English follows the clock
   checkReplayDone();
@@ -1349,6 +1354,7 @@ function segsOfText(text) {
 
 function maybeStartQuiz(idx) {
   if (!quizRunner() || S.paused || S.sel || !S.engine || idx < 0 || S.trackId === DOM_TRACK) return;
+  if (S.ep || Date.now() - S.epQuizAt < 120000) return; // an episode quiz is playing its clips
   if (quizHere()) return;
   S.quizCount++;
   if (S.quizCount < QUIZ_EVERY) return;
@@ -1458,6 +1464,148 @@ function renderQuiz() {
   }
   box.replaceChildren(...parts);
   renderEnglish();
+}
+
+// ---------------------------------------------------------------- episode quiz
+// "Quiz this episode": 10 questions from lines already watched (lib/quiz.js), in place of
+// the watching view. Listening and gap questions can play their line from the video.
+const EP_QUESTIONS = 10;
+function buildEpisodeQuiz() {
+  if (!S.engine || !S.cues.length || S.trackId === DOM_TRACK) return [];
+  const watched = [];
+  S.cues.forEach((c, i) => { if (c.start < S.t) watched.push(i); });
+  const pool = watched.length >= 6 ? watched : S.cues.map((_, i) => i);
+  const items = [];
+  let last = null;
+  for (const i of shuffle(pool)) {
+    const c = S.cues[i];
+    const line = { text: c.text.replace(/\n/g, ' '), english: overlappingText(S.enCues, c.start, c.end) };
+    const ctx = { line, segs: segsOfText(c.text), pools: quizPools(i), known: knownSet(), saved: savedSet() };
+    const kind = nextKind(last, availableKinds(ctx));
+    const q = kind && makeQuestion({ ...ctx, kind });
+    if (!q) continue;
+    items.push({ i, kind, q });
+    last = kind;
+    if (items.length >= EP_QUESTIONS) break;
+  }
+  return items.sort((a, b) => a.i - b.i); // in story order
+}
+function openEpisodeQuiz() {
+  if (!S.paused) togglePlay();
+  if (quizHere()) setQuiz(null);
+  S.ep = { items: buildEpisodeQuiz(), n: 0, right: 0, answer: null, lastRight: false, playing: false };
+  renderEp(true);
+}
+function closeEpisodeQuiz() {
+  if (S.ep && S.ep.playing) send({ type: 'pause' });
+  S.ep = null;
+  platform.storageSet({ epQuizAt: 0 });
+  renderEp();
+  renderTranscriptCurrent(true);
+}
+const epItem = () => (S.ep && S.ep.items[S.ep.n]) || null;
+function epChoices(item) {
+  if (item.kind === 'listening') return CAUGHT.map((c) => ({ value: c.id, label: c.label }));
+  return item.q.choices.map((ch) => ({ value: ch, label: ch }));
+}
+function renderEp(animate) {
+  const on = !!S.ep && !OVERLAY;
+  $('app').classList.toggle('ep-quiz-open', on);
+  $('epQuiz').hidden = !on;
+  if (!on) return;
+  const item = epItem();
+  $('epBody').hidden = !item;
+  $('epDone').hidden = !!item;
+  if (!item) {
+    const n = S.ep.items.length;
+    $('epProgress').textContent = '';
+    $('epDoneTitle').textContent = n ? `${S.ep.right} out of ${n}` : 'Watch a little first';
+    $('epDoneSub').textContent = !n ? 'The quiz uses lines you’ve already watched.'
+      : S.ep.right === n ? 'Perfect. You understood every one.'
+        : S.ep.right >= n * 0.7 ? 'Nicely done.' : 'Keep going: rewatching helps a lot.';
+    $('epAgain').hidden = !n;
+    return;
+  }
+  platform.storageSet({ epQuizAt: Date.now() }); // keeps the live quiz quiet during clips
+  const c = S.cues[item.i];
+  const answered = S.ep.answer != null;
+  $('epProgress').textContent = `Question ${S.ep.n + 1} of ${S.ep.items.length}`;
+  $('epCard').dataset.script = S.lang ? S.lang.script : 'zh';
+  $('epKind').textContent = QUIZ_PROMPT[item.kind][0];
+  // The line: hidden for listening, with a blank for gap, until answered.
+  const lineBox = $('epLine');
+  lineBox.lang = S.lang ? S.lang.id : 'zh';
+  if (item.kind === 'listening' && !answered) {
+    lineBox.replaceChildren(el('span', 'ep-hidden', 'Play the line and listen. The text appears after you answer.'));
+  } else if (item.kind === 'gap') {
+    lineBox.replaceChildren(...segsOfText(c.text).map((sg, k) => (k === item.q.gap ? el('span', `ep-gap${answered ? ' done' : ''}`, sg.text) : sg.text)));
+  } else {
+    lineBox.replaceChildren(c.text.replace(/\n/g, ' '));
+  }
+  $('epEn').hidden = !answered || !overlappingText(S.enCues, c.start, c.end);
+  $('epEn').textContent = overlappingText(S.enCues, c.start, c.end);
+  $('epPlay').hidden = item.kind === 'meaning' && !answered;
+  $('epPlay').classList.toggle('playing', !!S.ep.playing);
+  $('epPlayLabel').textContent = S.ep.playing ? 'Playing…' : answered ? 'Play it again' : 'Play the line';
+  $('epAsk').textContent = answered ? '' : QUIZ_PROMPT[item.kind][1];
+  const list = $('epChoices');
+  list.className = `quiz-choices quiz-${item.kind}`;
+  list.replaceChildren(...(answered ? [] : epChoices(item).map((ch, k) => {
+    const b = el('button', 'quiz-choice');
+    b.append(el('kbd', null, String(k + 1)), el('span', item.kind === 'gap' ? 'quiz-word' : null, ch.label));
+    b.addEventListener('click', () => answerEp(ch.value));
+    return b;
+  })));
+  const res = $('epResult');
+  res.hidden = !answered;
+  res.className = `quiz-result ${S.ep.lastRight ? 'right' : 'wrong'}`;
+  if (answered) {
+    if (item.kind === 'listening') res.textContent = S.ep.lastRight ? 'Nice. Check it against the line.' : 'Read along and play it again.';
+    else if (S.ep.lastRight) res.textContent = 'Right!';
+    else res.replaceChildren('Not quite. It was ', el('strong', item.kind === 'gap' ? 'quiz-word' : null, item.q.answer));
+  }
+  $('epNext').hidden = !answered;
+  $('epNext').firstChild.textContent = S.ep.n + 1 < S.ep.items.length ? 'Next ' : 'See your score ';
+  if (animate) motion($('epCard'), [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], 220);
+}
+function answerEp(value) {
+  const item = epItem();
+  if (!item || S.ep.answer != null || value == null) return;
+  S.ep.answer = value;
+  S.ep.lastRight = isRight(item.q, value);
+  if (S.ep.lastRight) S.ep.right++;
+  renderEp();
+}
+function nextEp() {
+  if (!S.ep || S.ep.answer == null) return;
+  if (S.ep.playing) { send({ type: 'pause' }); S.ep.playing = false; }
+  S.ep.n++;
+  S.ep.answer = null;
+  renderEp(true);
+}
+function playEpClip() {
+  const item = epItem();
+  if (!item || !S.port) return;
+  seekTo(S.cues[item.i].start);
+  send({ type: 'play' });
+  S.paused = false;
+  renderPlayBtn();
+  S.ep.playing = true;
+  renderEp();
+}
+// Stop the clip at the end of its line.
+function stepEpClip() {
+  if (OVERLAY || !S.ep || !S.ep.playing) return;
+  const item = epItem();
+  const c = item && S.cues[item.i];
+  if (!c || S.t < c.start - 0.5 || S.t >= c.end + 1.5) { S.ep.playing = false; renderEp(); return; }
+  if (S.t >= c.end - 0.05) {
+    send({ type: 'pause' });
+    S.paused = true;
+    renderPlayBtn();
+    S.ep.playing = false;
+    renderEp();
+  }
 }
 
 // ---------------------------------------------------------------- known words
@@ -1923,6 +2071,12 @@ $('nextBtn').addEventListener('click', () => seekRelative(1));
 $('playBtn').addEventListener('click', togglePlay);
 $('autoPauseBtn').addEventListener('click', toggleAutoPause);
 $('quizBtn').addEventListener('click', toggleQuizMode);
+$('epQuizBtn').addEventListener('click', openEpisodeQuiz);
+$('epClose').addEventListener('click', closeEpisodeQuiz);
+$('epBack').addEventListener('click', closeEpisodeQuiz);
+$('epAgain').addEventListener('click', openEpisodeQuiz);
+$('epNext').addEventListener('click', nextEp);
+$('epPlay').addEventListener('click', playEpClip);
 $('speedChip').addEventListener('click', () => ($('speedMenu').hidden ? openSpeedMenu() : closeSpeedMenu(false)));
 $('speedMenu').addEventListener('keydown', (e) => {
   const opts = [...$('speedMenu').children];
@@ -1972,6 +2126,20 @@ document.addEventListener('keydown', (e) => {
   if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
   const tag = e.target && e.target.tagName;
   if (tag === 'SELECT' || tag === 'INPUT' || tag === 'TEXTAREA') return;
+  if (S.ep && S.tab === 'lines' && !OVERLAY) {
+    // Episode quiz keys: 1-4 answer, Space plays the line (or goes on once answered), Esc stops.
+    const k = Number(e.key);
+    if (e.key === 'Escape') { e.preventDefault(); closeEpisodeQuiz(); return; }
+    if (k >= 1 && k <= 4 && epItem() && S.ep.answer == null) { e.preventDefault(); answerEp(epChoices(epItem())[k - 1]?.value); return; }
+    if (e.key === ' ' || e.key === 'Enter') {
+      e.preventDefault();
+      if (!epItem()) closeEpisodeQuiz();
+      else if (S.ep.answer != null) nextEp();
+      else if (epItem().kind !== 'meaning') playEpClip();
+      return;
+    }
+    if (e.key !== '?') return; // other shortcuts are off during the quiz
+  }
   if (S.review && S.tab === 'saved' && connectedView()) {
     // Review keys: Space/Enter show the answer, 1-4 grade, Esc stops.
     const g = { 1: 'again', 2: 'hard', 3: 'good', 4: 'easy' }[e.key];
