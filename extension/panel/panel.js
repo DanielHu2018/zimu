@@ -658,6 +658,7 @@ function renderHeader() {
   const site = S.site || 'Netflix';
   const sub = S.episode ? `${site} · ${S.episode}` : S.title ? `${site} · ${S.title}` : site;
   $('brandSub').textContent = sub;
+  $('brandSub').title = sub; // full text when it's cut short
 }
 
 function renderTrackPicker() {
