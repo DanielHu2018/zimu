@@ -122,6 +122,7 @@
   // bridge like the side panel does; Netflix's own subtitles are hidden while it's on.
   let overlayOn = false;
   let frame = null;
+  let frameReady = false; // true once the overlay page has loaded (false while (re)loading)
   let hideStyle = null;
   const overlayHost = () => document.fullscreenElement || document.body;
 
@@ -132,6 +133,8 @@
       frame.src = chrome.runtime.getURL('overlay/overlay.html');
       frame.title = 'Zìmù';
       frame.setAttribute('allowtransparency', 'true');
+      frameReady = false;
+      frame.addEventListener('load', () => { frameReady = true; });
       Object.assign(frame.style, {
         position: 'fixed', left: '50%', bottom: '4%', transform: 'translateX(-50%)',
         width: 'min(92vw, 1100px)', height: '0px', border: '0', margin: '0', padding: '0',
@@ -145,6 +148,7 @@
       frame.remove();
       hideStyle?.remove();
       frame = null;
+      frameReady = false;
       hideStyle = null;
     }
   }
@@ -170,14 +174,20 @@
   // Mouse movement over the video shows the overlay's reading switch (throttled).
   let lastMouse = 0;
   document.addEventListener('mousemove', () => {
-    if (!frame || !frame.contentWindow || Date.now() - lastMouse < 250) return;
+    // Before the overlay page loads, the frame is still about:blank with Netflix's origin.
+    if (!frame || !frameReady || !frame.contentWindow || Date.now() - lastMouse < 250) return;
     lastMouse = Date.now();
-    frame.contentWindow.postMessage({ zimuOverlay: 'mouse' }, new URL(chrome.runtime.getURL('')).origin);
+    try {
+      frame.contentWindow.postMessage({ zimuOverlay: 'mouse' }, new URL(chrome.runtime.getURL('')).origin);
+    } catch (_) { /* frame navigating */ }
   }, { passive: true, capture: true });
 
   // Only the fullscreen element and its children are shown in fullscreen: follow it.
   document.addEventListener('fullscreenchange', () => {
-    if (frame && !overlayHost().contains(frame)) overlayHost().appendChild(frame);
+    if (frame && !overlayHost().contains(frame)) {
+      frameReady = false; // moving an iframe reloads it
+      overlayHost().appendChild(frame);
+    }
   });
 
   setInterval(() => {
