@@ -195,7 +195,7 @@ button { cursor: pointer; }
 
 /* ---------- Saved words ---------- */
 .page-head { display: flex; align-items: center; justify-content: space-between; padding: 6px 20px 16px; gap: 8px; }
-.page-title { font-size: 22px; font-weight: 800; }
+.page-title { font-size: 22px; font-weight: 800; white-space: nowrap; }
 .page-sub { font-size: 12px; font-weight: 600; color: var(--dim); }
 .btn-primary { display: flex; align-items: center; gap: 6px; border: 0; background: var(--acc); color: var(--on-acc); border-radius: 999px; padding: 0 16px; height: 40px; font-size: 13px; font-weight: 800; }
 .saved-list { display: flex; flex-direction: column; gap: 10px; padding: 0 14px 14px; overflow-y: auto; }
@@ -210,6 +210,49 @@ button { cursor: pointer; }
 .saved-sentence mark { color: var(--acc-text); background: var(--tint); padding: 1px 4px; border-radius: 6px; font-weight: 700; }
 .saved-meta { display: flex; justify-content: space-between; font-size: 11px; font-weight: 600; color: var(--dim); }
 .saved-meta span:last-child { flex: none; padding-left: 8px; font-variant-numeric: tabular-nums; }
+
+/* Saved tab actions: Review (primary) + round Import / Export */
+.page-head { flex-wrap: wrap; } /* narrow panels: actions go under the title */
+@media (min-width: 400px) {
+  .page-head { flex-wrap: nowrap; gap: 12px; }
+  .page-head > :first-child { flex: 1 1 auto; min-width: 0; }
+}
+.icon-btn { flex: none; width: 40px; height: 40px; border: 0; border-radius: 50%; background: var(--surf); color: var(--text); display: flex; align-items: center; justify-content: center; transition: background-color 0.18s ease; }
+.icon-btn:hover { background: var(--tint); }
+.icon-btn:disabled { opacity: 0.45; cursor: default; }
+#reviewBtn { flex: none; white-space: nowrap; }
+.review-count { min-width: 20px; padding: 1px 6px; border-radius: 999px; background: rgba(255, 255, 255, 0.45); font-size: 12px; text-align: center; }
+.saved-main { display: contents; }
+.saved-main[hidden] { display: none; }
+
+/* Review */
+.review { display: flex; flex-direction: column; gap: 12px; padding: 0 14px 18px; }
+.review-top { display: flex; align-items: center; justify-content: space-between; padding: 0 4px 0 6px; }
+.review-progress { font-size: 13px; font-weight: 800; color: var(--dim); font-variant-numeric: tabular-nums; }
+.review-body { display: flex; flex-direction: column; gap: 12px; }
+.review-card { padding: 22px 20px 20px; gap: 12px; min-height: 180px; }
+.review-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.review-word { font-size: 40px; line-height: 1.15; }
+.review-sentence { font-size: 17px; }
+.review-answer { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
+.review-answer[hidden] { display: none; }
+.review-reading { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.review-reading .saved-py { font-size: 17px; }
+.review-en { font-size: 14px; line-height: 1.45; color: var(--muted); }
+.review-where { font-size: 11px; font-weight: 600; color: var(--dim); }
+.review-show { justify-content: center; height: 46px; font-size: 14px; }
+.review-show kbd, .grade small { font: 700 11px Nunito, system-ui, sans-serif; opacity: 0.7; }
+.review-show kbd { padding: 1px 7px; border-radius: 999px; background: rgba(255, 255, 255, 0.35); }
+.review-grades { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.review-grades[hidden] { display: none; }
+.grade { display: flex; flex-direction: column; align-items: center; gap: 1px; height: 52px; justify-content: center; border: 0; border-radius: 18px; background: var(--surf); color: var(--text); font-size: 13px; font-weight: 800; transition: background-color 0.18s ease; }
+.grade:hover { background: var(--tint); }
+.grade[data-grade="good"] { background: var(--acc); color: var(--on-acc); }
+.grade[data-grade="good"]:hover { filter: brightness(1.05); }
+.review-done { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 40px 20px; text-align: center; }
+.review-done[hidden] { display: none; }
+.review-done-title { font-size: 20px; font-weight: 800; }
+.review-done-sub { font-size: 13px; color: var(--muted); margin-bottom: 10px; }
 
 /* ---------- Not connected ---------- */
 .empty { flex: 1 1 auto; display: flex; flex-direction: column; justify-content: center; padding: 0 28px 70px; gap: 26px; }
@@ -313,7 +356,6 @@ button { cursor: pointer; }
 .row[aria-current="true"] .rw-py { color: var(--muted); }
 
 /* Saved words: Import (secondary) next to Export for Anki. */
-.page-head { flex-wrap: wrap; }
 .page-actions { display: flex; align-items: center; gap: 8px; }
 .btn-secondary { border: 0; background: var(--surf); color: var(--text); border-radius: 999px; padding: 0 14px; height: 40px; font-size: 13px; font-weight: 800; }
 

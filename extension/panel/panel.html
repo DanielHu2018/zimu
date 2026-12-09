@@ -147,27 +147,66 @@
         <div class="key-row"><kbd>K</kbd><span>Mark the word as known</span></div>
         <div class="key-row"><kbd>P</kbd><span>Readings on / off</span></div>
         <div class="key-row"><kbd>Esc</kbd><span>Close the word card</span></div>
+        <div class="key-row"><kbd>1–4</kbd><span>Review: Again / Hard / Good / Easy</span></div>
         <div class="key-row"><kbd>?</kbd><span>Show this list</span></div>
     </div>
   </dialog>
 
   <!-- ===== Saved words ===== -->
   <div class="view" id="viewSaved" role="tabpanel" aria-labelledby="tabSaved" hidden>
+   <div class="saved-main" id="savedMain">
     <div class="page-head">
       <div>
         <div class="page-title">Saved words</div>
         <div class="page-sub" id="savedSub">0 words · newest first</div>
       </div>
       <div class="page-actions">
-      <button class="btn-secondary" id="importBtn" title="Import words from a Zìmù CSV export">Import</button>
-      <input type="file" id="importFile" accept=".csv,text/csv" hidden>
-      <button class="btn-primary" id="exportBtn"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>Export for Anki</button>
+        <button class="btn-primary" id="reviewBtn" title="Review the words that are due"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="14" height="14" rx="2.5"/><path d="M7 3h11.5A2.5 2.5 0 0 1 21 5.5V17"/></svg>Review <span class="review-count" id="reviewCount">0</span></button>
+        <button class="icon-btn" id="importBtn" aria-label="Import words" title="Import words from a Zìmù CSV export"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M5 21h14"/></svg></button>
+        <input type="file" id="importFile" accept=".csv,text/csv" hidden>
+        <button class="icon-btn" id="exportBtn" aria-label="Export for Anki" title="Export for Anki (CSV)"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg></button>
       </div>
     </div>
     <div class="saved-search">
       <input type="search" id="savedSearch" placeholder="Search saved words" aria-label="Search saved words" autocomplete="off" spellcheck="false">
     </div>
     <div class="saved-list" id="savedList"></div>
+   </div>
+
+    <!-- Review: one saved word at a time -->
+    <div class="review" id="review" hidden>
+      <div class="review-top">
+        <div class="review-progress" id="reviewProgress"></div>
+        <button class="close" id="reviewClose" aria-label="Stop reviewing" title="Stop reviewing (Esc)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      </div>
+      <div class="review-body" id="reviewBody">
+        <section class="saved review-card" id="reviewCard">
+          <div class="review-head">
+            <span class="saved-hz review-word" id="reviewWord"></span>
+            <button class="speak" id="reviewSpeak" aria-label="Say this word" title="Say this word" hidden><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg></button>
+          </div>
+          <div class="saved-sentence review-sentence" id="reviewSentence"></div>
+          <div class="review-answer" id="reviewAnswer" hidden>
+            <div class="review-reading"><span class="saved-py" id="reviewReading"></span></div>
+            <ol class="defs" id="reviewDefs"></ol>
+            <div class="review-en" id="reviewEn"></div>
+            <div class="review-where" id="reviewWhere"></div>
+          </div>
+        </section>
+        <button class="btn-primary review-show" id="reviewShow">Show answer <kbd>Space</kbd></button>
+        <div class="review-grades" id="reviewGrades" hidden>
+          <button class="grade" data-grade="again"><span>Again</span><small id="ivAgain"></small></button>
+          <button class="grade" data-grade="hard"><span>Hard</span><small id="ivHard"></small></button>
+          <button class="grade" data-grade="good"><span>Good</span><small id="ivGood"></small></button>
+          <button class="grade" data-grade="easy"><span>Easy</span><small id="ivEasy"></small></button>
+        </div>
+      </div>
+      <div class="review-done" id="reviewDone" hidden>
+        <div class="review-done-title" id="reviewDoneTitle">All done for now</div>
+        <div class="review-done-sub" id="reviewDoneSub"></div>
+        <button class="btn-primary" id="reviewBack">Back to saved words</button>
+      </div>
+    </div>
   </div>
 </div>
 </body>

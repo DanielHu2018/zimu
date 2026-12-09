@@ -5,6 +5,7 @@ import { CATEGORIES, guessFromDefs } from '../lib/langs/category.js';
 import { savedFromCsv } from '../lib/csv.js';
 import { SPEEDS, nextSpeed, speedLabel, createAutoPauseState, noteSeek, autoPauseStep } from '../lib/playback.js';
 import { pickVoice } from '../lib/speech.js';
+import { dueItems, dueCount, schedule, previewIntervals, intervalLabel, nextDue, GRADES } from '../lib/review.js';
 import { platform, isDemo, MODE } from './platform.js';
 import { createPackStore } from './packs.js';
 import { createEngineLoader } from './engines.js';
@@ -917,8 +918,7 @@ function renderSpeakBtn() {
   $('speakLineBtn').hidden = !voice || !currentLine();
 }
 
-function speak(text, btn, rate) {
-  const voice = voiceFor();
+function speak(text, btn, rate, voice = voiceFor()) {
   if (!synth || !voice || !text) return false;
   synth.cancel();
   const u = new SpeechSynthesisUtterance(text);
@@ -1410,6 +1410,10 @@ function renderSaved() {
     ? `${items.length} of ${n} ${n === 1 ? 'word' : 'words'}`
     : `${n} ${n === 1 ? 'word' : 'words'} · ${syncNote(n)}`;
   $('exportBtn').disabled = !n;
+  const due = dueCount(S.saved);
+  $('reviewCount').textContent = String(due);
+  $('reviewBtn').disabled = !due;
+  $('reviewBtn').title = due ? `Review ${due} ${due === 1 ? 'word' : 'words'} that are due` : 'Nothing to review right now';
   const searchBox = $('savedSearch').closest('.saved-search');
   if (searchBox) searchBox.hidden = !n;
   const list = $('savedList');
@@ -1447,6 +1451,91 @@ function renderSaved() {
     sections.push(section);
   }
   list.replaceChildren(...sections);
+}
+
+// ---------------------------------------------------------------- review
+// One saved word at a time: word + its sentence, then the answer, then a grade
+// (lib/review.js schedules it). Words graded "Again" come back later in the session.
+const itemKeyOf = (it) => savedKey(it.word, it.sentence);
+function startReview() {
+  const queue = dueItems(S.saved).map(itemKeyOf);
+  if (!queue.length) return;
+  S.review = { queue, i: 0, shown: false, done: 0 };
+  renderReview(true);
+}
+function stopReview() {
+  S.review = null;
+  stopSpeaking($('reviewSpeak'));
+  renderReview();
+  renderSaved();
+}
+const reviewItem = () => (S.review ? S.saved.find((it) => itemKeyOf(it) === S.review.queue[S.review.i]) : null);
+function renderReview(animate) {
+  const on = !!S.review && S.tab === 'saved';
+  $('review').hidden = !on;
+  $('savedMain').hidden = on;
+  if (!on) return;
+  // Skip words removed (or re-scheduled elsewhere) while reviewing.
+  while (S.review.i < S.review.queue.length && !reviewItem()) S.review.i++;
+  const it = reviewItem();
+  $('reviewBody').hidden = !it;
+  $('reviewDone').hidden = !!it;
+  if (!it) {
+    const n = S.review.done;
+    $('reviewDoneTitle').textContent = n ? 'All done for now' : 'Nothing to review';
+    const next = nextDue(S.saved);
+    $('reviewDoneSub').textContent = (n ? `${n} ${n === 1 ? 'review' : 'reviews'} done. ` : '') + (next ? `Next word is due in ${intervalLabel(next - Date.now())}.` : '');
+    $('reviewProgress').textContent = '';
+    return;
+  }
+  const left = S.review.queue.length - S.review.i;
+  $('reviewProgress').textContent = `${left} to go`;
+  const lang = langById(it.lang || 'zh') || langById('zh');
+  $('reviewCard').dataset.script = lang.script;
+  $('reviewWord').textContent = it.word;
+  $('reviewWord').lang = lang.id;
+  const voice = pickVoice(voices, lang.tts);
+  $('reviewSpeak').hidden = !voice;
+  // Sentence with the word marked, as on the saved card.
+  const s = $('reviewSentence');
+  const sentence = (it.sentence || '').replace(/\n/g, ' ');
+  const shown = it.surface || it.word;
+  const at = sentence.indexOf(shown);
+  s.replaceChildren(...(at >= 0 ? [sentence.slice(0, at), el('mark', null, shown), sentence.slice(at + shown.length)] : [sentence]));
+  s.lang = lang.id;
+  // Answer
+  $('reviewAnswer').hidden = !S.review.shown;
+  $('reviewReading').textContent = it.pinyin || '';
+  $('reviewDefs').replaceChildren(...(it.defs || []).map((d) => el('li', null, d)));
+  $('reviewEn').textContent = it.english || '';
+  $('reviewWhere').textContent = it.where || '';
+  $('reviewShow').hidden = S.review.shown;
+  $('reviewGrades').hidden = !S.review.shown;
+  if (S.review.shown) {
+    const iv = previewIntervals(it);
+    for (const g of GRADES) $(`iv${g[0].toUpperCase()}${g.slice(1)}`).textContent = iv[g];
+  }
+  if (animate) motion($('reviewCard'), [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], 220);
+}
+function showAnswer() {
+  if (!S.review || S.review.shown || !reviewItem()) return;
+  S.review.shown = true;
+  renderReview();
+  motion($('reviewAnswer'), [{ opacity: 0 }, { opacity: 1 }], 200);
+}
+function gradeReview(grade) {
+  const it = reviewItem();
+  if (!it || !S.review.shown) return;
+  const next = schedule(it, grade);
+  const k = itemKeyOf(it);
+  S.saved = S.saved.map((x) => (itemKeyOf(x) === k ? next : x));
+  platform.storageSet({ saved: S.saved });
+  if (grade === 'again') S.review.queue.push(k); // see it again before the session ends
+  S.review.i++;
+  S.review.done++;
+  S.review.shown = false;
+  stopSpeaking($('reviewSpeak'));
+  renderReview(true);
 }
 
 function removeSaved(item) {
@@ -1569,7 +1658,17 @@ function togglePinyin() {
 
 // ================================================================ events
 $('tabLines').addEventListener('click', () => { S.tab = 'lines'; render(); renderTranscriptCurrent(true); });
-$('tabSaved').addEventListener('click', () => { S.tab = 'saved'; render(); });
+$('tabSaved').addEventListener('click', () => { S.tab = 'saved'; render(); renderReview(); });
+$('reviewBtn').addEventListener('click', startReview);
+$('reviewClose').addEventListener('click', stopReview);
+$('reviewBack').addEventListener('click', stopReview);
+$('reviewShow').addEventListener('click', showAnswer);
+for (const b of document.querySelectorAll('.grade')) b.addEventListener('click', () => gradeReview(b.dataset.grade));
+$('reviewSpeak').addEventListener('click', () => {
+  const it = reviewItem();
+  const lang = it && (langById(it.lang || 'zh') || langById('zh'));
+  if (it) speak(it.word, $('reviewSpeak'), 0.9, pickVoice(voices, lang.tts));
+});
 $('themeBtn').addEventListener('click', () => {
   S.settings.theme = S.settings.theme === 'dark' ? 'light' : 'dark';
   applySettings();
@@ -1679,6 +1778,14 @@ document.addEventListener('keydown', (e) => {
   if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
   const tag = e.target && e.target.tagName;
   if (tag === 'SELECT' || tag === 'INPUT' || tag === 'TEXTAREA') return;
+  if (S.review && S.tab === 'saved' && connectedView()) {
+    // Review keys: Space/Enter show the answer, 1-4 grade, Esc stops.
+    const g = { 1: 'again', 2: 'hard', 3: 'good', 4: 'easy' }[e.key];
+    if (e.key === 'Escape') { e.preventDefault(); stopReview(); return; }
+    if ((e.key === ' ' || e.key === 'Enter') && !S.review.shown) { e.preventDefault(); showAnswer(); return; }
+    if (g && S.review.shown) { e.preventDefault(); gradeReview(g); return; }
+    if (e.key === ' ') { e.preventDefault(); return; }
+  }
   if ($('keysDlg').open) { if (e.key === '?') { e.preventDefault(); $('keysDlg').close(); } return; } // Esc closes it natively
   if (e.key === '?' && !OVERLAY) { e.preventDefault(); showKeys(); return; }
   if (e.key === 'Escape') { if (S.sel) { e.preventDefault(); closeCard(); } return; }
