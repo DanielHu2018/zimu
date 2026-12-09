@@ -91,7 +91,10 @@ function applySettings() {
   const other = theme === 'dark' ? 'light' : 'dark';
   $('themeBtn').setAttribute('aria-label', `Switch to ${other} theme`);
   $('themeBtn').title = `Switch to ${other} theme`;
-  const reading = S.lang ? S.lang.reading : 'Pinyin';
+  // No language yet (nothing selected) keeps the design's default label; an unsupported
+  // language hides the toggle.
+  const unsupported = !S.lang && S.trackId && S.trackId !== DOM_TRACK && S.tracks.length > 0;
+  const reading = S.lang ? S.lang.reading : unsupported ? null : 'Pinyin';
   $('readingLabel').textContent = reading || '';
   $('pinyinBtn').hidden = !reading;
   $('pinyinBtn').setAttribute('aria-pressed', String(!!S.settings.pinyin));
