@@ -1,6 +1,7 @@
 // Zìmù side panel: connection, state, rendering.
 import { parseSubtitles, cueIndexAt, overlappingText, formatTime } from '../lib/subtitles.js';
 import { LANGS, langById, langForTrack, guessLang } from '../lib/langs/registry.js';
+import { CATEGORIES, guessFromDefs } from '../lib/langs/category.js';
 import { platform, isDemo, MODE } from './platform.js';
 import { createPackStore } from './packs.js';
 import { createEngineLoader } from './engines.js';
@@ -916,6 +917,7 @@ function toggleSave() {
       word: text,
       surface: S.sel.seg.text,
       lang: S.lang ? S.lang.id : 'zh',
+      category: info?.category || 'Other',
       pinyin: info ? info.reading || '' : '',
       defs: first ? first.defs.slice(0, 3) : [],
       sentence,
@@ -936,41 +938,87 @@ function renderSavedCount() {
   $('tabSaved').textContent = `Saved ${S.saved.length}`;
 }
 
+// Fold accents/tone marks and case so "dianying" finds "diàn yǐng" and "cafe" finds "café".
+const fold = (v) => String(v || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+const categoryOf = (it) => (CATEGORIES.includes(it.category) ? it.category : guessFromDefs(it.defs));
+
+function savedMatches(it, q) {
+  const hay = fold([it.word, it.surface, it.pinyin, (it.defs || []).join(' '), it.sentence, it.english, categoryOf(it), langById(it.lang || 'zh')?.name].join(' '));
+  return hay.includes(q) || hay.replace(/\s+/g, '').includes(q.replace(/\s+/g, ''));
+}
+
+function savedCard(it) {
+  const card = el('article', 'saved');
+  card.dataset.script = (langById(it.lang || 'zh') || langById('zh')).script;
+  const top = el('div', 'saved-top');
+  const word = el('div', 'saved-word');
+  word.append(el('span', 'saved-hz', it.word), el('span', 'saved-py', it.pinyin), el('span', 'saved-def', (it.defs || []).join('; ')));
+  const rm = el('button', 'remove');
+  rm.setAttribute('aria-label', 'Remove ' + it.word);
+  rm.innerHTML = ICON_X;
+  rm.addEventListener('click', () => removeSaved(it));
+  top.append(word, rm);
+
+  const s = el('div', 'saved-sentence');
+  s.lang = it.lang || 'zh';
+  const sentence = (it.sentence || '').replace(/\n/g, ' ');
+  const shown = it.surface || it.word;
+  const at = sentence.indexOf(shown);
+  if (at >= 0) s.append(sentence.slice(0, at), el('mark', null, shown), sentence.slice(at + shown.length));
+  else s.append(sentence);
+
+  const meta = el('div', 'saved-meta');
+  meta.append(el('span', null, it.english || ''), el('span', null, it.where || ''));
+  card.append(top, s, meta);
+  return card;
+}
+
+/** Saved words grouped by language (most recently used first), then by word type. */
 function renderSaved() {
-  const items = [...S.saved].sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0));
-  const n = items.length;
-  $('savedSub').textContent = `${n} ${n === 1 ? 'word' : 'words'} · newest first`;
+  const all = [...S.saved].sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0));
+  const n = all.length;
+  const q = fold($('savedSearch').value).trim();
+  const items = q ? all.filter((it) => savedMatches(it, q)) : all;
+  $('savedSub').textContent = q
+    ? `${items.length} of ${n} ${n === 1 ? 'word' : 'words'}`
+    : `${n} ${n === 1 ? 'word' : 'words'} · by language and type`;
   $('exportBtn').disabled = !n;
+  $('savedSearch').closest('.saved-search').hidden = !n;
   const list = $('savedList');
   if (!n) {
     list.replaceChildren(el('p', 'saved-empty', 'Nothing saved yet. Tap a word while you watch, then press Save.'));
     return;
   }
-  list.replaceChildren(...items.map((it) => {
-    const card = el('article', 'saved');
-    card.dataset.script = (langById(it.lang || 'zh') || langById('zh')).script;
-    const top = el('div', 'saved-top');
-    const word = el('div', 'saved-word');
-    word.append(el('span', 'saved-hz', it.word), el('span', 'saved-py', it.pinyin), el('span', 'saved-def', (it.defs || []).join('; ')));
-    const rm = el('button', 'remove');
-    rm.setAttribute('aria-label', 'Remove ' + it.word);
-    rm.innerHTML = ICON_X;
-    rm.addEventListener('click', () => removeSaved(it));
-    top.append(word, rm);
-
-    const s = el('div', 'saved-sentence');
-    s.lang = it.lang || 'zh';
-    const sentence = (it.sentence || '').replace(/\n/g, ' ');
-    const shown = it.surface || it.word;
-    const at = sentence.indexOf(shown);
-    if (at >= 0) s.append(sentence.slice(0, at), el('mark', null, shown), sentence.slice(at + shown.length));
-    else s.append(sentence);
-
-    const meta = el('div', 'saved-meta');
-    meta.append(el('span', null, it.english || ''), el('span', null, it.where || ''));
-    card.append(top, s, meta);
-    return card;
-  }));
+  if (!items.length) {
+    list.replaceChildren(el('p', 'saved-empty', `No saved words match “${$('savedSearch').value.trim()}”.`));
+    return;
+  }
+  const byLang = new Map();
+  for (const it of items) {
+    const lang = it.lang || 'zh';
+    if (!byLang.has(lang)) byLang.set(lang, new Map());
+    const cats = byLang.get(lang);
+    const cat = categoryOf(it);
+    if (!cats.has(cat)) cats.set(cat, []);
+    cats.get(cat).push(it);
+  }
+  const sections = [];
+  for (const [lang, cats] of byLang) {
+    const section = el('section', 'saved-group');
+    const count = [...cats.values()].reduce((m, l) => m + l.length, 0);
+    const head = el('h2', 'saved-lang', (langById(lang) || { name: lang }).name);
+    head.append(el('span', null, String(count)));
+    section.append(head);
+    for (const cat of CATEGORIES) {
+      const list2 = cats.get(cat);
+      if (!list2) continue;
+      const ch = el('h3', 'saved-cat', cat);
+      ch.append(el('span', null, String(list2.length)));
+      section.append(ch, ...list2.map(savedCard));
+    }
+    sections.push(section);
+  }
+  list.replaceChildren(...sections);
 }
 
 function removeSaved(item) {
@@ -984,10 +1032,10 @@ function removeSaved(item) {
 
 export function savedToCsv(items) {
   const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  const rows = [['Word', 'Reading', 'Meaning', 'Sentence', 'English', 'Where', 'Language']];
+  const rows = [['Word', 'Reading', 'Meaning', 'Sentence', 'English', 'Where', 'Language', 'Type']];
   for (const it of items) {
     const lang = langById(it.lang || 'zh');
-    rows.push([it.word, it.pinyin, (it.defs || []).join('; '), (it.sentence || '').replace(/\n/g, ' '), it.english, it.where, lang ? lang.name : '']);
+    rows.push([it.word, it.pinyin, (it.defs || []).join('; '), (it.sentence || '').replace(/\n/g, ' '), it.english, it.where, lang ? lang.name : '', categoryOf(it)]);
   }
   return '﻿' + rows.map((r) => r.map(esc).join(',')).join('\r\n') + '\r\n';
 }
@@ -1088,6 +1136,7 @@ $('playBtn').addEventListener('click', togglePlay);
 $('closeBtn').addEventListener('click', closeCard);
 $('saveBtn').addEventListener('click', toggleSave);
 $('exportBtn').addEventListener('click', exportCsv);
+$('savedSearch').addEventListener('input', () => renderSaved());
 
 const rowsBox = $('rows');
 for (const ev of ['wheel', 'touchmove', 'pointerdown']) rowsBox.addEventListener(ev, noteUserScroll, { passive: true });

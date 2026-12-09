@@ -126,7 +126,11 @@ const DEMO_SAVED = [
   ['请客', 'qǐng kè', ['to treat (sb to a meal)'], '好啊，我请客。', 'Sure, my treat.', 'S1 E4 · 12:12'],
   ['随便', 'suí biàn', ['as one wishes', 'casual'], '随便你。', 'Whatever you like.', 'S1 E4 · 12:19'],
   ['开心', 'kāi xīn', ['to feel happy', 'to rejoice'], '你今天怎么这么开心？', 'Why are you so happy today?', 'S1 E4 · 12:03'],
-].map(([word, pinyin, defs, sentence, english, where], i) => ({ word, pinyin, defs, sentence, english, where, movieId: 'demo', savedAt: Date.now() - i * 60000 }));
+].map(([word, pinyin, defs, sentence, english, where], i) => ({ word, pinyin, defs, sentence, english, where, lang: 'zh', movieId: 'demo', savedAt: Date.now() - i * 60000 })).concat([
+  { word: '行く', surface: '行こう', pinyin: 'iku', defs: ['to go', 'to move (towards)'], sentence: '明日一緒に映画を見に行こうよ', english: 'Let’s go see a movie together tomorrow.', where: 'E2 · 4:10', lang: 'ja', category: 'Verbs', movieId: 'demo', savedAt: Date.now() - 30000 },
+  { word: '映画', pinyin: 'eiga', defs: ['movie', 'film', 'motion picture'], sentence: '明日一緒に映画を見に行こうよ', english: 'Let’s go see a movie together tomorrow.', where: 'E2 · 4:10', lang: 'ja', category: 'Nouns', movieId: 'demo', savedAt: Date.now() - 31000 },
+  { word: 'ir', surface: 'Vamos', pinyin: '', defs: ['to go'], sentence: 'Vamos al cine juntos mañana', english: 'Let’s go to the cinema together tomorrow.', where: 'S1 E1 · 7:02', lang: 'es', category: 'Verbs', movieId: 'demo', savedAt: Date.now() - 500000 },
+]);
 
 function demoPlatform() {
   const store = { settings: { theme: params.get('theme') === 'dark' ? 'dark' : 'light', pinyin: params.get('pinyin') === 'on', english: params.get('english') || 'blurred', overlay: params.get('overlay') === 'on' } };

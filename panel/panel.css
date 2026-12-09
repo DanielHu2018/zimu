@@ -230,3 +230,13 @@ button { cursor: pointer; }
 .show-pinyin .word .py:empty::before { content: "\00a0"; }
 /* "Show on video" switch (sidebar). */
 .mode-row { display: flex; justify-content: flex-end; padding: 0 20px 8px; margin-top: -4px; }
+
+/* Saved words: search, then groups by language and word type. */
+.saved-search { padding: 0 14px 12px; }
+.saved-search input { width: 100%; font: inherit; font-size: 14px; font-weight: 600; color: var(--text); background: var(--raised); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+.saved-search input::placeholder { color: var(--dim); font-weight: 400; }
+.saved-group { display: flex; flex-direction: column; gap: 10px; }
+.saved-group + .saved-group { margin-top: 10px; }
+.saved-lang { display: flex; justify-content: space-between; align-items: baseline; margin: 2px 6px 0; font-size: 16px; font-weight: 800; }
+.saved-cat { display: flex; gap: 6px; align-items: baseline; margin: 4px 6px -2px; font-size: 12px; font-weight: 800; color: var(--muted); }
+.saved-lang span, .saved-cat span { font-size: 12px; font-weight: 600; color: var(--dim); }
