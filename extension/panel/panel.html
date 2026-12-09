@@ -69,14 +69,13 @@
       </label>
     </div>
 
-    <div class="mode-row">
-      <button class="switch-btn" id="overlayBtn" aria-pressed="false">Show on video <span class="switch" aria-hidden="true"></span></button>
-    </div>
-
     <section class="now" id="now" aria-label="Current line">
       <div class="now-top">
         <div class="time" id="time">0:00</div>
-        <button class="switch-btn" id="pinyinBtn" aria-pressed="false"><span id="readingLabel">Pinyin</span> <span class="switch" aria-hidden="true"></span></button>
+        <div class="now-toggles">
+          <button class="switch-btn" id="overlayBtn" aria-pressed="false">Show on video <span class="switch" aria-hidden="true"></span></button>
+          <button class="switch-btn" id="pinyinBtn" aria-pressed="false"><span id="readingLabel">Pinyin</span> <span class="switch" aria-hidden="true"></span></button>
+        </div>
       </div>
       <div class="notice" id="trackNotice" hidden></div>
       <div class="line" id="line"></div>
