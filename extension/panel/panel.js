@@ -17,6 +17,11 @@ const engines = createEngineLoader({ dictUrl: platform.dictUrl, packs });
 const stubs = new Map();
 const $ = (id) => document.getElementById(id) || stubs.get(id) || stubs.set(id, document.createElement('div')).get(id);
 const OVERLAY = MODE === 'overlay';
+// Text-to-speech state (declared early: rendering during startup reads it).
+const synth = typeof speechSynthesis !== 'undefined' ? speechSynthesis : null;
+let voices = [];
+let speaking = null; // { u, btn } for the utterance in progress
+let resumeAfterSpeech = false;
 // The page the on-video line is framed in (Netflix, YouTube, Viki, or another site).
 const PARENT_ORIGIN = (location.ancestorOrigins && location.ancestorOrigins[0]) || '*';
 const el = (tag, cls, text) => {
@@ -761,6 +766,7 @@ function renderLine() {
   }
   renderEnglish();
   renderNotice();
+  renderSpeakBtn();
   if (boxFrom) easeOverlayBox(boxFrom);
 }
 
@@ -888,32 +894,63 @@ function setSpeed(rate) {
 }
 
 // ---------------------------------------------------------------- pronunciation
-let voices = [];
-const synth = typeof speechSynthesis !== 'undefined' ? speechSynthesis : null;
 function loadVoices() {
   voices = synth ? synth.getVoices() : [];
   renderSpeakBtn();
 }
 if (synth) { loadVoices(); synth.addEventListener('voiceschanged', loadVoices); }
-const voiceFor = () => (S.lang ? pickVoice(voices, S.lang.tts) : null);
+function voiceFor() { return S.lang ? pickVoice(voices, S.lang.tts) : null; }
 
 function renderSpeakBtn() {
-  $('speakBtn').hidden = !S.sel || !voiceFor();
+  const voice = voiceFor();
+  $('speakBtn').hidden = !S.sel || !voice;
+  $('speakLineBtn').hidden = !voice || !currentLine();
 }
 
-function speakWord() {
+function speak(text, btn, rate) {
   const voice = voiceFor();
-  if (!synth || !voice || !S.sel) return;
-  const text = S.sel.card?.headword || S.sel.seg.text;
+  if (!synth || !voice || !text) return false;
   synth.cancel();
   const u = new SpeechSynthesisUtterance(text);
   u.voice = voice;
   u.lang = voice.lang;
-  u.rate = 0.9;
-  const btn = $('speakBtn');
+  u.rate = rate;
   btn.classList.add('speaking');
-  u.onend = u.onerror = () => btn.classList.remove('speaking');
+  speaking = { u, btn };
+  u.onend = u.onerror = () => {
+    btn.classList.remove('speaking');
+    if (speaking?.u !== u) return; // replaced by a newer utterance
+    speaking = null;
+    if (resumeAfterSpeech) {
+      resumeAfterSpeech = false;
+      if (S.paused && !S.sel) { send({ type: 'play' }); S.paused = false; renderPlayBtn(); }
+    }
+  };
   synth.speak(u);
+  return true;
+}
+function stopSpeaking(btn) {
+  if (synth && speaking && (!btn || speaking.btn === btn)) synth.cancel();
+}
+
+function speakWord() {
+  if (!S.sel) return;
+  speak(S.sel.card?.headword || S.sel.seg.text, $('speakBtn'), 0.9);
+}
+
+/** Read the whole line aloud, pausing the video meanwhile (and resuming after). Again to stop. */
+function speakLine() {
+  const line = currentLine();
+  if (!line) return;
+  if (speaking && speaking.btn === $('speakLineBtn')) { stopSpeaking(); return; }
+  const wasPlaying = !S.paused && S.port;
+  if (!speak(line.text.replace(/\n/g, ' '), $('speakLineBtn'), 0.85)) return;
+  if (wasPlaying) {
+    send({ type: 'pause' });
+    S.paused = true;
+    renderPlayBtn();
+    resumeAfterSpeech = true;
+  }
 }
 
 function renderPlayBtn() {
@@ -1129,7 +1166,7 @@ function foldCard(card, from, to, fill = 'none') {
 
 function renderCardContent() {
   const card = $('card');
-  if (!S.sel) { card.hidden = true; card.style.maxHeight = ''; if (synth) synth.cancel(); return; }
+  if (!S.sel) { card.hidden = true; card.style.maxHeight = ''; stopSpeaking($('speakBtn')); return; }
   card.hidden = false;
   const { seg, sentence } = S.sel;
 
@@ -1528,6 +1565,7 @@ $('speedMenu').addEventListener('keydown', (e) => {
 });
 document.addEventListener('pointerdown', (e) => { if (!e.target.closest || !e.target.closest('.speed-wrap')) closeSpeedMenu(false); });
 $('speakBtn').addEventListener('click', speakWord);
+$('speakLineBtn').addEventListener('click', speakLine);
 $('closeBtn').addEventListener('click', closeCard);
 $('saveBtn').addEventListener('click', toggleSave);
 $('exportBtn').addEventListener('click', exportCsv);
@@ -1557,6 +1595,7 @@ document.addEventListener('keydown', (e) => {
     case 'a': case 'A': if (!OVERLAY && S.cues.length && S.trackId !== DOM_TRACK) { e.preventDefault(); toggleAutoPause(); } break;
     case 's': case 'S': if (!OVERLAY) { e.preventDefault(); setSpeed(nextSpeed(S.rate)); } break;
     case 'v': case 'V': if (S.sel) { e.preventDefault(); speakWord(); } break;
+    case 'l': case 'L': e.preventDefault(); speakLine(); break;
     case 'p': case 'P': if (S.lang && S.lang.reading) { e.preventDefault(); togglePinyin(); } break;
   }
 });
