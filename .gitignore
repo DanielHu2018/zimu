@@ -4,3 +4,4 @@ Screenshot*.png
 .data-cache/
 dist-packs/
 build/
+dist/

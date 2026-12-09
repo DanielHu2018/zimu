@@ -11,6 +11,7 @@
     "build:hsk": "node scripts/build-hsk.mjs",
     "build": "npm run build:dict && npm run build:hsk && npm run build:fonts && npm run build:vendor",
     "build:packs": "node scripts/build-packs.mjs",
+    "package": "node scripts/package.mjs",
     "test": "node --test tests/*.test.js",
     "test:e2e": "node tests/e2e/overlay.e2e.mjs && node tests/e2e/sync.e2e.mjs"
   },

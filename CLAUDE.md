@@ -34,6 +34,9 @@ ask before changing the design.
   quiz frequency, badge, sync on/off, JSON backup/restore, resets, CSV export.
 - Anki export = real .apkg (`lib/apkg.js` + `lib/zip.js`, sql.js vendored; manifest CSP allows
   `wasm-unsafe-eval`). Stable note guid from word+sentence so re-imports update.
+- Chrome Web Store: `npm run package` -> dist/zimu-<version>.zip (drops the manifest `key`); listing text,
+  permission justifications and privacy policy in `store/`; `node store/screenshots.mjs` (repo served on
+  :8765) regenerates the 1280x800 screenshots and promo tile. Bump `version` in the manifest per upload.
 - Cantonese tags: yue pack `freq.txt` counted from HKCanCor (`scripts/lib/levels.mjs`).
 - `background.js` is an ES module; it alone mirrors saved words to `chrome.storage.sync`.
 - Difficulty data: `extension/data/hsk.txt` (bundled, `npm run build:hsk`); JLPT and subtitle
