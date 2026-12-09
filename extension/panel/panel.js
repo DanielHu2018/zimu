@@ -3,7 +3,7 @@ import { parseSubtitles, cueIndexAt, overlappingText, formatTime } from '../lib/
 import { LANGS, langById, langForTrack, guessLang } from '../lib/langs/registry.js';
 import { CATEGORIES, guessFromDefs } from '../lib/langs/category.js';
 import { savedFromCsv } from '../lib/csv.js';
-import { nextSpeed, speedLabel, createRepeatState, noteSeek, repeatStep } from '../lib/playback.js';
+import { SPEEDS, nextSpeed, speedLabel, createAutoPauseState, noteSeek, autoPauseStep } from '../lib/playback.js';
 import { pickVoice } from '../lib/speech.js';
 import { platform, isDemo, MODE } from './platform.js';
 import { createPackStore } from './packs.js';
@@ -62,8 +62,8 @@ const S = {
   pausedByUs: false,
   pauseSentAt: 0,
   rate: 1,
-  repeat: 'off', // off | loop | pause (sidebar only, so the on-video line doesn't act twice)
-  repeatSt: createRepeatState(),
+  autoPause: false, // sidebar only, so the on-video line doesn't pause twice
+  autoPauseSt: createAutoPauseState(),
   // ui
   tab: 'lines',
   sel: null, // { seg, sentence, english, cueStart, card }
@@ -319,20 +319,16 @@ function onTime(msg) {
   renderTime();
   updateCurrent();
   if (S.trackId === DOM_TRACK) renderEnglish(); // fallback mode: English follows the clock
-  stepRepeat();
+  stepAutoPause();
 }
 
-// Loop the line / pause after each line. Only the sidebar acts, so the two views can't both seek.
-function stepRepeat() {
+// Pause after each line. Only the sidebar acts, so the two views can't both pause.
+function stepAutoPause() {
   if (OVERLAY || S.trackId === DOM_TRACK) return;
-  const act = repeatStep(S.repeatSt, { mode: S.repeat, t: S.t, paused: S.paused, cues: S.cues, now: Date.now() });
-  if (!act) return;
-  if (act.seek != null) seekTo(act.seek);
-  else if (act.pause) {
-    send({ type: 'pause' });
-    S.paused = true;
-    renderPlayBtn();
-  }
+  if (!autoPauseStep(S.autoPauseSt, { on: S.autoPause, t: S.t, paused: S.paused, cues: S.cues, now: Date.now() })) return;
+  send({ type: 'pause' });
+  S.paused = true;
+  renderPlayBtn();
 }
 
 function onDomLine(text) {
@@ -753,29 +749,36 @@ function renderEnglish() {
 
 function renderControls() {
   const seekable = S.trackId !== DOM_TRACK && S.cues.length > 0;
-  for (const id of ['prevBtn', 'replayBtn', 'nextBtn', 'loopBtn', 'autoPauseBtn']) $(id).disabled = !seekable;
+  for (const id of ['prevBtn', 'replayBtn', 'nextBtn', 'autoPauseBtn']) $(id).disabled = !seekable;
   renderStudy();
 }
 
 function renderStudy() {
-  $('loopBtn').setAttribute('aria-pressed', String(S.repeat === 'loop'));
-  $('autoPauseBtn').setAttribute('aria-pressed', String(S.repeat === 'pause'));
-  const label = speedLabel(S.rate);
-  $('speedLabel').textContent = label;
-  $('speedBtn').classList.toggle('on', Math.abs(S.rate - 1) > 0.01);
-  $('speedBtn').setAttribute('aria-label', `Playback speed ${label}`);
+  $('autoPauseBtn').setAttribute('aria-pressed', String(S.autoPause));
+  const sel = $('speedSel');
+  if (!sel.options) return; // the on-video line has no study controls
+  const value = String(Math.round(S.rate * 100) / 100);
+  // A speed set on the site itself (e.g. 1.5×) gets its own entry so the dropdown shows it.
+  for (const o of [...sel.options]) if (o.dataset.extra && o.value !== value) o.remove();
+  if (![...sel.options].some((o) => o.value === value)) {
+    const o = new Option(speedLabel(S.rate), value);
+    o.dataset.extra = '1';
+    sel.add(o);
+  }
+  sel.value = value;
+  $('speedChip').classList.toggle('on', Math.abs(S.rate - 1) > 0.01);
 }
 
-function setRepeat(mode) {
-  S.repeat = S.repeat === mode ? 'off' : mode;
-  noteSeek(S.repeatSt, S.cues, S.t, -Infinity); // start from the line on screen now
+function toggleAutoPause() {
+  S.autoPause = !S.autoPause;
+  noteSeek(S.autoPauseSt, S.cues, S.t, -Infinity); // start from the line on screen now
   renderStudy();
 }
 
-function cycleSpeed() {
-  if (!S.port) return;
-  S.rate = nextSpeed(S.rate);
-  send({ type: 'rate', rate: S.rate });
+function setSpeed(rate) {
+  if (!S.port || !(rate > 0)) return;
+  S.rate = rate;
+  send({ type: 'rate', rate });
   renderStudy();
 }
 
@@ -1256,7 +1259,7 @@ function seekTo(seconds) {
   if (!Number.isFinite(seconds)) return;
   const target = seconds + 0.05; // land inside the cue, not on its edge
   send({ type: 'seek', seconds: target });
-  noteSeek(S.repeatSt, S.cues, target, Date.now());
+  noteSeek(S.autoPauseSt, S.cues, target, Date.now());
   S.t = target;
   renderTime();
   updateCurrent();
@@ -1272,7 +1275,7 @@ function seekRelative(delta) {
   if (cur < 0 && delta > 0) target = 0;
   seekTo(S.cues[target].start);
   // Studying line by line: stepping to a line should play it, not just park on it.
-  if (S.repeat !== 'off' && S.paused && !S.sel && S.port) {
+  if (S.autoPause && S.paused && !S.sel && S.port) {
     send({ type: 'play' });
     S.paused = false;
     renderPlayBtn();
@@ -1357,9 +1360,9 @@ $('prevBtn').addEventListener('click', () => seekRelative(-1));
 $('replayBtn').addEventListener('click', () => seekRelative(0));
 $('nextBtn').addEventListener('click', () => seekRelative(1));
 $('playBtn').addEventListener('click', togglePlay);
-$('loopBtn').addEventListener('click', () => setRepeat('loop'));
-$('autoPauseBtn').addEventListener('click', () => setRepeat('pause'));
-$('speedBtn').addEventListener('click', cycleSpeed);
+$('speedSel').replaceChildren(...SPEEDS.map((r) => new Option(speedLabel(r), String(r))));
+$('autoPauseBtn').addEventListener('click', toggleAutoPause);
+$('speedSel').addEventListener('change', (e) => { setSpeed(Number(e.target.value)); e.target.blur(); });
 $('speakBtn').addEventListener('click', speakWord);
 $('closeBtn').addEventListener('click', closeCard);
 $('saveBtn').addEventListener('click', toggleSave);
@@ -1387,9 +1390,8 @@ document.addEventListener('keydown', (e) => {
     case 'ArrowLeft': e.preventDefault(); seekRelative(-1); break;
     case 'ArrowRight': e.preventDefault(); seekRelative(1); break;
     case 'r': case 'R': e.preventDefault(); seekRelative(0); break;
-    case 'l': case 'L': if (!OVERLAY && S.cues.length && S.trackId !== DOM_TRACK) { e.preventDefault(); setRepeat('loop'); } break;
-    case 'a': case 'A': if (!OVERLAY && S.cues.length && S.trackId !== DOM_TRACK) { e.preventDefault(); setRepeat('pause'); } break;
-    case 's': case 'S': if (!OVERLAY) { e.preventDefault(); cycleSpeed(); } break;
+    case 'a': case 'A': if (!OVERLAY && S.cues.length && S.trackId !== DOM_TRACK) { e.preventDefault(); toggleAutoPause(); } break;
+    case 's': case 'S': if (!OVERLAY) { e.preventDefault(); setSpeed(nextSpeed(S.rate)); } break;
     case 'v': case 'V': if (S.sel) { e.preventDefault(); speakWord(); } break;
     case 'p': case 'P': if (S.lang && S.lang.reading) { e.preventDefault(); togglePinyin(); } break;
   }
