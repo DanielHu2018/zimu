@@ -26,6 +26,9 @@ ask before changing the design.
 - Quiz: the live check is shared via storage key `quiz` so sidebar and on-video line show the
   same question; only one view runs it (`quizRunner()`: the overlay when it's on, else the
   sidebar). Demo: `?demo&quizEvery=1` asks on every line (the demo episode is 6 lines).
+- Tour: `panel/tour.js` + `TOUR_STEPS` in panel.js; auto-starts once (`settings.tourDone`), never
+  in demo unless `?demo&tour`. Adding a panel feature? Add a tour step for it.
+- Toolbar badge = saved words due (background.js, `alarms` every 30 min).
 - `background.js` is an ES module; it alone mirrors saved words to `chrome.storage.sync`.
 - Difficulty data: `extension/data/hsk.txt` (bundled, `npm run build:hsk`); JLPT and subtitle
   frequency ship in packs as `levels.txt` / `freq.txt` (`scripts/lib/levels.mjs`).
