@@ -1175,6 +1175,7 @@ function renderCardContent() {
   if (!S.engine) {
     $('cardHz').textContent = seg.text;
     $('cardPy').textContent = '';
+    $('cardLevel').hidden = true;
     $('cardNone').textContent = 'Loading the dictionary…';
     $('cardNone').hidden = false;
     for (const id of ['cardNotes', 'cardDefs', 'cardExtras', 'cardMore', 'cardChars', 'cardAlso']) $(id).hidden = true;
@@ -1190,6 +1191,12 @@ function renderCardContent() {
   const [first, ...more] = info.blocks;
   $('cardHz').textContent = info.headword;
   $('cardPy').textContent = info.reading || '';
+  // Japanese particles would only match unrelated words spelled with the same kana (に as 二).
+  const particle = /^(助詞|助動詞)$/.test(S.sel.seg.headPos || '');
+  const level = S.engine.levelOf && !particle ? S.engine.levelOf([info.headword, S.sel.seg.base, S.sel.seg.text, S.sel.seg.headReading]) : null;
+  $('cardLevel').hidden = !level;
+  $('cardLevel').textContent = level ? level.label : '';
+  $('cardLevel').title = level ? level.title : '';
   $('cardNotes').hidden = !info.notes.length;
   $('cardNotes').replaceChildren(...info.notes.map(labelLine));
   $('cardNone').textContent = 'No dictionary entry for this word.';

@@ -7,6 +7,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { cached, readTarGz, clean, ROOT } from '../lib/sources.mjs';
 import { fontPackFiles } from '../lib/fonts.mjs';
+import { jlptFile } from '../lib/levels.mjs';
 
 const RELEASE_API = 'https://api.github.com/repos/scriptin/jmdict-simplified/releases/latest';
 
@@ -77,12 +78,14 @@ export async function build() {
     .map((f) => ({ name: `kuromoji/${f}`, data: readFileSync(join(dictDir, f)) }));
 
   console.log(`ja: ${words.length} words, ${kanji.length} kanji, ${kuromoji.length} tokenizer files`);
+  const jlpt = await jlptFile();
   return {
     files: [
+      jlpt.file,
       { name: 'jmdict.txt', data: words.join('\n') + '\n' },
       { name: 'kanji.txt', data: kanji.join('\n') + '\n' },
       ...kuromoji,
-      { name: 'LICENSE.txt', data: 'JMdict and KANJIDIC2 (Electronic Dictionary Research and Development Group), CC BY-SA 4.0, via jmdict-simplified.\nkuromoji dictionary (IPADIC via kuromoji.js): see the kuromoji license (Apache-2.0) and IPADIC terms.\n' },
+      { name: 'LICENSE.txt', data: 'JMdict and KANJIDIC2 (Electronic Dictionary Research and Development Group), CC BY-SA 4.0, via jmdict-simplified.\nkuromoji dictionary (IPADIC via kuromoji.js): see the kuromoji license (Apache-2.0) and IPADIC terms.\n' + jlpt.license },
       ...fontPackFiles('@fontsource/noto-serif-jp', ['500.css', '700.css']),
     ],
   };

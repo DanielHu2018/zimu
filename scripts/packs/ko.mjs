@@ -3,6 +3,7 @@
 //   forms.txt: inflected form \t lemma   (from Wiktionary conjugation tables)
 import { cached, jsonlGz, clean } from '../lib/sources.mjs';
 import { fontPackFiles } from '../lib/fonts.mjs';
+import { freqFile } from '../lib/levels.mjs';
 
 const HANGUL = /[가-힣]/;
 const KEEP_POS = new Set(['noun', 'verb', 'adj', 'adv', 'pron', 'num', 'particle', 'intj', 'det', 'counter', 'conj', 'name', 'phrase', 'postp', 'suffix', 'prefix']);
@@ -42,11 +43,13 @@ export async function build() {
   }
   const formRows = [...forms].map(([f, l]) => `${f}\t${l}`);
   console.log(`ko: ${rows.length} entries, ${formRows.length} inflected forms`);
+  const freq = await freqFile('ko');
   return {
     files: [
+      freq.file,
       { name: 'ko.txt', data: rows.join('\n') + '\n' },
       { name: 'forms.txt', data: formRows.join('\n') + '\n' },
-      { name: 'LICENSE.txt', data: 'Korean dictionary data from Wiktionary (via kaikki.org / wiktextract), CC BY-SA 4.0 and GFDL.\n' },
+      { name: 'LICENSE.txt', data: 'Korean dictionary data from Wiktionary (via kaikki.org / wiktextract), CC BY-SA 4.0 and GFDL.\n' + freq.license },
       ...fontPackFiles('@fontsource/noto-serif-kr', ['500.css', '700.css']),
     ],
   };

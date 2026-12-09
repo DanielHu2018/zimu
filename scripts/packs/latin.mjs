@@ -2,6 +2,7 @@
 //   dict.txt:  word \t part of speech \t headline ("casa f (plural casas)") \t def \t def ...
 //   forms.txt: form \t lemma \t description ("first-person plural preterite indicative")
 import { cached, jsonlGz, clean } from '../lib/sources.mjs';
+import { freqFile } from '../lib/levels.mjs';
 
 const NAMES = { es: 'Spanish', fr: 'French', it: 'Italian', pt: 'Portuguese', de: 'German' };
 const SKIP_POS = new Set(['character', 'symbol', 'punct', 'romanization', 'suffix', 'prefix', 'infix', 'interfix', 'affix', 'circumfix', 'combining_form', 'proverb', 'phrase', 'prep_phrase']);
@@ -43,11 +44,13 @@ export async function build(id) {
   for (const [f, m] of forms) for (const [lemma, desc] of m) if (dict.has(lemma)) formRows.push(`${f}\t${lemma}\t${desc}`);
   const dictRows = [...dict.values()].flat();
   console.log(`${id}: ${dictRows.length} entries, ${formRows.length} inflected forms`);
+  const freq = await freqFile(id);
   return {
     files: [
+      freq.file,
       { name: 'dict.txt', data: dictRows.join('\n') + '\n' },
       { name: 'forms.txt', data: formRows.join('\n') + '\n' },
-      { name: 'LICENSE.txt', data: `${name} dictionary data from Wiktionary (via kaikki.org / wiktextract), CC BY-SA 4.0 and GFDL.\n` },
+      { name: 'LICENSE.txt', data: `${name} dictionary data from Wiktionary (via kaikki.org / wiktextract), CC BY-SA 4.0 and GFDL.\n` + freq.license },
     ],
   };
 }
