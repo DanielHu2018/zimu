@@ -66,7 +66,8 @@ ask before changing the design.
   (adapter itself tested on a fake site).
 - Netflix controls `data-uia` selectors (for lifting the on-video line) unverified on real Netflix.
 - Verified on real Netflix (Dec 2026): speed via `video.playbackRate`, the glass card's blur over
-  the video, and ignoring stale times after a seek (no line flicker).
+  the video, ignoring stale times after a seek (no line flicker), and the live quiz with the
+  on-video line on (question shared between overlay and sidebar).
 - JLPT / frequency tags need the packs rebuilt (packs workflow); until then only Chinese has tags.
   Cantonese has no tag source.
 - Known words are local only (too big for sync storage); saved words sync (newest that fit).
