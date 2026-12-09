@@ -130,6 +130,8 @@ export function createJa({ jmdictText, kanjiText, tokenizer }) {
       const head = unit.tokens[0];
       const base = head.basic_form && head.basic_form !== '*' ? head.basic_form : head.surface_form;
       const spoken = unit.tokens.map((t) => {
+        // Volitional う (行こ+う, でしょ+う) lengthens the vowel before it: ikō, deshō.
+        if (t.pos === '助動詞' && t.surface_form === 'う') return 'ー';
         if (t.pronunciation && t.pronunciation !== '*') return t.pronunciation;
         if (t.reading && t.reading !== '*') return t.reading;
         return t.surface_form;

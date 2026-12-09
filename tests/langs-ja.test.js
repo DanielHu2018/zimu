@@ -50,6 +50,15 @@ test('groups verbs with their endings and adds romaji', { skip: !built }, async 
   assert.equal(words(e.segment('ご飯を食べている')).at(-1), '食べている');
 });
 
+test('volitional う is a long vowel, a verb ending in う is not', { skip: !built }, async () => {
+  const e = await getEngine();
+  const reading = (line, w) => e.segment(line).find((s) => s.text === w).reading;
+  assert.equal(reading('行こう', '行こう'), 'ikō');
+  assert.equal(reading('食べよう', '食べよう'), 'tabeyō');
+  assert.equal(reading('そうでしょう', 'でしょう'), 'deshō');
+  assert.equal(reading('思う', '思う'), 'omou');
+});
+
 test('card shows the dictionary form, kana and kanji tiles', { skip: !built }, async () => {
   const e = await getEngine();
   const line = 'ご飯を食べている';
