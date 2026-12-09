@@ -82,11 +82,9 @@ function saveSettings() {
 }
 platform.onStorageChanged((changes) => {
   if (changes.settings && changes.settings.newValue) {
-    const before = S.settings.overlay;
     const beforeTrack = S.settings.trackKey;
     S.settings = { ...S.settings, ...changes.settings.newValue };
     applySettings();
-    if (before !== S.settings.overlay) { S.lang = null; ensureEngine(); render(); }
     // Track picked in the other view (sidebar <-> on-video line): follow it.
     if (S.settings.trackKey !== beforeTrack && S.tracks.length) {
       const next = defaultTrackId();
@@ -121,9 +119,6 @@ function applySettings() {
   fitOverlayLine();
 }
 
-/** Sidebar with "Show on video" on: the line lives on the video, so the sidebar skips it. */
-const sidebarDefersToVideo = () => !OVERLAY && !!S.settings.overlay;
-
 // ================================================================ language engines
 function langStatusName(lang) {
   return lang ? lang.name : 'language';
@@ -131,10 +126,6 @@ function langStatusName(lang) {
 
 /** Make S.lang / S.engine follow the language of the current track (or on-screen text). */
 function ensureEngine() {
-  if (sidebarDefersToVideo()) {
-    S.lang = null; S.engine = null; S.engineStatus = '';
-    return;
-  }
   let lang = null;
   if (S.trackId === DOM_TRACK) lang = guessLang(S.domText, S.settings.lang);
   else lang = langForTrack(S.tracks.find((t) => t.id === S.trackId));
@@ -519,8 +510,6 @@ function render() {
   $('viewSaved').hidden = !connected || S.tab !== 'saved';
   $('tabLines').setAttribute('aria-selected', String(S.tab === 'lines'));
   $('tabSaved').setAttribute('aria-selected', String(S.tab === 'saved'));
-  $('now').hidden = sidebarDefersToVideo();
-  $('overlayNote').hidden = !sidebarDefersToVideo();
   if (OVERLAY) $('app').hidden = !connected;
   if (!connected) { reportSize(); return; }
   renderHeader();
@@ -824,7 +813,7 @@ function labelLine(x) {
 
 function renderCard() {
   const card = $('card');
-  if (!S.sel || sidebarDefersToVideo()) { card.hidden = true; return; }
+  if (!S.sel) { card.hidden = true; return; }
   card.hidden = false;
   const { seg, sentence } = S.sel;
 
@@ -1084,12 +1073,8 @@ $('enSel').addEventListener('change', (e) => {
 $('pinyinBtn').addEventListener('click', togglePinyin);
 $('overlayBtn').addEventListener('click', () => {
   S.settings.overlay = !S.settings.overlay;
-  S.sel = null;
   applySettings();
   saveSettings();
-  S.lang = null;
-  ensureEngine();
-  render();
 });
 $('enBtn').addEventListener('click', () => {
   if (S.settings.english !== 'blurred') return;

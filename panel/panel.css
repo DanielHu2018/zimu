@@ -228,6 +228,5 @@ button { cursor: pointer; }
 .panel[data-script="latin"] .card-hz { font-size: 30px; }
 /* Keep words without a reading (kana, particles) on the same baseline as their neighbours. */
 .show-pinyin .word .py:empty::before { content: "\00a0"; }
-/* "Show on video" switch (sidebar), and the note that replaces the line while it's on. */
+/* "Show on video" switch (sidebar). */
 .mode-row { display: flex; justify-content: flex-end; padding: 0 20px 8px; margin-top: -4px; }
-.overlay-note { margin: 0 14px; padding: 14px 18px; background: var(--surf); border-radius: 22px; font-size: 14px; line-height: 1.5; color: var(--muted); }
