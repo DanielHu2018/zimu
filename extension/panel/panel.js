@@ -582,11 +582,26 @@ function nudgeOverlayTools() {
 }
 if (OVERLAY) {
   window.addEventListener('message', (e) => {
-    if (e.source === window.parent && e.origin === PARENT_ORIGIN && e.data && e.data.zimuOverlay === 'mouse') nudgeOverlayTools();
+    if (e.source !== window.parent || e.origin !== PARENT_ORIGIN || !e.data) return;
+    if (e.data.zimuOverlay === 'mouse') nudgeOverlayTools();
+    if (e.data.zimuOverlay === 'room' && Number.isFinite(e.data.height)) { overlayRoom = e.data.height; fitOverlayCard(); }
   });
   document.addEventListener('mousemove', nudgeOverlayTools, { passive: true });
   window.addEventListener('resize', () => fitOverlayLine());
   document.fonts.addEventListener('loadingdone', () => fitOverlayLine());
+}
+
+// Overlay: the word card grows to its full height, and only scrolls if it would be taller
+// than the room the page gives the frame (the bridge sends that as 'room').
+let overlayRoom = 0;
+function fitOverlayCard() {
+  if (!OVERLAY) return;
+  const card = document.getElementById('card');
+  const app = document.getElementById('app');
+  if (!card || !app || card.hidden || !overlayRoom) { if (card) card.style.maxHeight = ''; return; }
+  card.style.maxHeight = '';
+  const rest = app.getBoundingClientRect().height - card.getBoundingClientRect().height;
+  card.style.maxHeight = `${Math.max(160, Math.floor(overlayRoom - rest))}px`;
 }
 
 // Overlay: tell the bridge how tall the content is so it can size the frame.
@@ -962,7 +977,7 @@ function labelLine(x) {
 
 function renderCard() {
   const card = $('card');
-  if (!S.sel) { card.hidden = true; if (synth) synth.cancel(); return; }
+  if (!S.sel) { card.hidden = true; card.style.maxHeight = ''; if (synth) synth.cancel(); return; }
   card.hidden = false;
   const { seg, sentence } = S.sel;
 
@@ -975,6 +990,7 @@ function renderCard() {
     renderSaveBtn();
     renderSpeakBtn();
     renderPausedNote();
+    fitOverlayCard();
     return;
   }
 
@@ -1030,6 +1046,7 @@ function renderCard() {
   renderSaveBtn();
   renderSpeakBtn();
   renderPausedNote();
+  fitOverlayCard();
 }
 
 function renderPausedNote() {

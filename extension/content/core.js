@@ -203,9 +203,19 @@
     if (!frame || e.source !== frame.contentWindow) return;
     const d = e.data;
     if (d && d.zimuOverlay === 'size' && Number.isFinite(d.height)) {
-      frame.style.height = `${Math.min(Math.max(0, d.height), Math.round(window.innerHeight * 0.85))}px`;
+      frame.style.height = `${Math.min(Math.max(0, d.height), overlayRoom())}px`;
+      sendRoom();
     }
   });
+  // The tallest the frame may grow. The overlay sizes the word card to fit inside it.
+  const overlayRoom = () => Math.round(window.innerHeight * 0.85);
+  function sendRoom() {
+    if (!frame || !frameReady || !frame.contentWindow) return;
+    try {
+      frame.contentWindow.postMessage({ zimuOverlay: 'room', height: overlayRoom() }, new URL(chrome.runtime.getURL('')).origin);
+    } catch (_) { /* frame navigating */ }
+  }
+  window.addEventListener('resize', sendRoom, { passive: true });
 
   // Mouse movement over the video shows the overlay's reading switch (throttled).
   let lastMouse = 0;

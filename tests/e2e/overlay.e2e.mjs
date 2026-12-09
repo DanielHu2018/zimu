@@ -66,6 +66,14 @@ try {
   await frame.click('#line .word:nth-child(6)');
   await frame.waitForSelector('#card:not([hidden])');
   assert.equal(await frame.textContent('#cardHz'), '电影');
+  // A long entry makes a taller card, not a scrolling one.
+  await frame.click('#line .word:nth-child(5)');
+  await frame.waitForFunction(() => document.getElementById('cardHz').textContent === '看');
+  await page.waitForTimeout(300);
+  const card = await frame.evaluate(() => { const c = document.getElementById('card'); return { scroll: c.scrollHeight, client: c.clientHeight, frameH: innerHeight, appH: document.getElementById('app').getBoundingClientRect().height }; });
+  assert.ok(card.scroll <= card.client + 1, `card scrolls: ${JSON.stringify(card)}`);
+  assert.ok(card.client > 340, `card taller than the old cap: ${JSON.stringify(card)}`);
+  assert.ok(card.appH <= card.frameH + 1, `frame fits the content: ${JSON.stringify(card)}`);
   assert.deepEqual(errors.filter((e) => !/favicon/.test(e)), [], 'no console errors');
   console.log('e2e overlay: ok');
 } finally {
