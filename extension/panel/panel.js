@@ -822,19 +822,42 @@ function renderControls() {
 
 function renderStudy() {
   $('autoPauseBtn').setAttribute('aria-pressed', String(S.autoPause));
-  const sel = $('speedSel');
-  if (!sel.options) return; // the on-video line has no study controls
-  const value = String(Math.round(S.rate * 100) / 100);
-  // A speed set on the site itself (e.g. 1.5×) gets its own entry so the dropdown shows it.
-  for (const o of [...sel.options]) if (o.dataset.extra && o.value !== value) o.remove();
-  if (![...sel.options].some((o) => o.value === value)) {
-    const o = new Option(speedLabel(S.rate), value);
-    o.dataset.extra = '1';
-    sel.add(o);
-  }
-  sel.value = value;
-  $('speedLabel').textContent = speedLabel(S.rate);
+  if (OVERLAY) return; // the on-video line has no study controls
+  const label = speedLabel(S.rate);
+  $('speedLabel').textContent = label;
   $('speedChip').classList.toggle('on', Math.abs(S.rate - 1) > 0.01);
+  $('speedChip').setAttribute('aria-label', `Playback speed ${label}`);
+  if (!$('speedMenu').hidden) renderSpeedMenu();
+}
+
+// ---------------------------------------------------------------- speed menu
+const sameRate = (a, b) => Math.abs(a - b) < 0.01;
+function renderSpeedMenu() {
+  // A speed set on the site itself (e.g. 1.5×) gets its own entry so the menu shows it.
+  const rates = SPEEDS.some((r) => sameRate(r, S.rate)) ? SPEEDS : [...SPEEDS, S.rate].sort((a, b) => b - a);
+  $('speedMenu').replaceChildren(...rates.map((r) => {
+    const b = el('button', 'speed-opt', speedLabel(r));
+    b.setAttribute('role', 'option');
+    b.setAttribute('aria-selected', String(sameRate(r, S.rate)));
+    b.tabIndex = -1;
+    b.addEventListener('click', () => { setSpeed(r); closeSpeedMenu(true); });
+    return b;
+  }));
+}
+function openSpeedMenu() {
+  const menu = $('speedMenu');
+  renderSpeedMenu();
+  menu.hidden = false;
+  $('speedChip').setAttribute('aria-expanded', 'true');
+  motion(menu, [{ opacity: 0, transform: 'translateX(-50%) translateY(4px) scale(0.96)' }, { opacity: 1, transform: 'translateX(-50%)' }], 160);
+  (menu.querySelector('[aria-selected="true"]') || menu.firstElementChild)?.focus();
+}
+function closeSpeedMenu(refocus) {
+  const menu = $('speedMenu');
+  if (menu.hidden) return;
+  menu.hidden = true;
+  $('speedChip').setAttribute('aria-expanded', 'false');
+  if (refocus) $('speedChip').focus();
 }
 
 function toggleAutoPause() {
@@ -1474,9 +1497,20 @@ $('prevBtn').addEventListener('click', () => seekRelative(-1));
 $('replayBtn').addEventListener('click', () => seekRelative(0));
 $('nextBtn').addEventListener('click', () => seekRelative(1));
 $('playBtn').addEventListener('click', togglePlay);
-$('speedSel').replaceChildren(...SPEEDS.map((r) => new Option(speedLabel(r), String(r))));
 $('autoPauseBtn').addEventListener('click', toggleAutoPause);
-$('speedSel').addEventListener('change', (e) => { setSpeed(Number(e.target.value)); e.target.blur(); });
+$('speedChip').addEventListener('click', () => ($('speedMenu').hidden ? openSpeedMenu() : closeSpeedMenu(false)));
+$('speedMenu').addEventListener('keydown', (e) => {
+  const opts = [...$('speedMenu').children];
+  const i = opts.indexOf(document.activeElement);
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') opts[(i + (e.key === 'ArrowDown' ? 1 : opts.length - 1)) % opts.length]?.focus();
+  else if (e.key === 'Home') opts[0]?.focus();
+  else if (e.key === 'End') opts.at(-1)?.focus();
+  else if (e.key === 'Escape' || e.key === 'Tab') closeSpeedMenu(e.key === 'Escape');
+  else if (e.key !== 'Enter' && e.key !== ' ') return;
+  if (e.key !== 'Tab') e.stopPropagation(); // keep panel shortcuts (space = play) out of the menu
+  if (e.key !== 'Enter' && e.key !== ' ' && e.key !== 'Tab') e.preventDefault();
+});
+document.addEventListener('pointerdown', (e) => { if (!e.target.closest || !e.target.closest('.speed-wrap')) closeSpeedMenu(false); });
 $('speakBtn').addEventListener('click', speakWord);
 $('closeBtn').addEventListener('click', closeCard);
 $('saveBtn').addEventListener('click', toggleSave);

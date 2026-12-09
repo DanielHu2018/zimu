@@ -115,11 +115,13 @@ button { cursor: pointer; }
 .chip, .save, .ctl { transition: background-color 0.18s ease, color 0.18s ease; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; } }
 .chip-icon { width: 30px; padding: 0; justify-content: center; }
-/* Speed: a chip showing the speed, with the real dropdown laid invisibly over it (a visible
-   <select> is as wide as its longest option). */
-.chip-select { position: relative; }
-.chip-select select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; border: 0; border-radius: 999px; cursor: pointer; font: inherit; }
-.chip-select:focus-within { outline: 2px solid var(--acc); outline-offset: 2px; }
+/* Speed: a chip that opens a small rounded menu (a native <select> menu can't be rounded). */
+.speed-wrap { position: relative; display: flex; }
+.speed-menu { position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%); z-index: 5; display: flex; flex-direction: column; gap: 2px; padding: 6px; background: var(--raised); border: 1px solid var(--line); border-radius: 20px; box-shadow: 0 8px 24px var(--shadow); }
+.speed-menu[hidden] { display: none; }
+.speed-opt { border: 0; border-radius: 999px; background: transparent; color: var(--muted); font: inherit; font-size: 12px; font-weight: 700; height: 30px; padding: 0 16px; white-space: nowrap; transition: background-color 0.15s ease, color 0.15s ease; }
+.speed-opt:hover, .speed-opt:focus-visible { background: var(--surf); color: var(--text); outline: none; }
+.speed-opt[aria-selected="true"] { background: var(--tint); color: var(--acc-text); }
 
 /* Sidebar line box: one fixed height for every line (three rows with readings), so the
    controls never jump. Very long lines shrink (panel.js sets --line-scale) instead of growing. */
