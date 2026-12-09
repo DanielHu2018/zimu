@@ -16,8 +16,8 @@ html[data-mode="overlay"], html[data-mode="overlay"] body { background: transpar
    components use the theme tokens, so redefining them here restyles the whole card. */
 .overlay-card {
   --text: #FFFFFF;
-  --muted: rgba(255, 255, 255, 0.80);
-  --dim: rgba(255, 255, 255, 0.62);
+  --muted: rgba(255, 255, 255, 0.86);
+  --dim: rgba(255, 255, 255, 0.72);
   --acc: #FFA24D;
   --acc-text: #FFB46B;            /* bright orange for readings and secondary text */
   --tint: rgba(255, 170, 100, 0.22);
@@ -25,9 +25,9 @@ html[data-mode="overlay"], html[data-mode="overlay"] body { background: transpar
   --line: rgba(255, 255, 255, 0.16);
   color: var(--text);
   color-scheme: dark;
-  background: rgba(22, 18, 15, 0.65);
-  -webkit-backdrop-filter: blur(22px) saturate(150%) brightness(0.62);
-  backdrop-filter: blur(22px) saturate(150%) brightness(0.62); /* dims bright scenes so white text holds */
+  background: rgba(14, 11, 9, 0.78);
+  -webkit-backdrop-filter: blur(22px) saturate(140%) brightness(0.5);
+  backdrop-filter: blur(22px) saturate(140%) brightness(0.5); /* dims bright scenes so white text holds */
   border: 1px solid rgba(255, 255, 255, 0.18);
   box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.12);
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
