@@ -11,6 +11,7 @@ import { dueItems, dueCount, schedule, previewIntervals, intervalLabel, nextDue,
 import { platform, isDemo, MODE } from './platform.js';
 import { createPackStore } from './packs.js';
 import { createEngineLoader } from './engines.js';
+import { createTour } from './tour.js';
 
 const packs = createPackStore({ indexUrl: platform.packIndexUrl, storageGet: platform.storageGet, storageSet: platform.storageSet });
 const engines = createEngineLoader({ dictUrl: platform.dictUrl, packs });
@@ -28,6 +29,10 @@ let resumeAfterSpeech = false;
 // Known/saved word lookups for marking words in the line and transcript.
 let knownCache = null; // { lang, set }
 let savedCache = null; // { saved, lang, set }
+// The tiger's tour (declared early: render() can start it during startup).
+let tour = null;
+let tourResume = false;
+let tourTimer = null;
 // The page the on-video line is framed in (Netflix, YouTube, Viki, or another site).
 const PARENT_ORIGIN = (location.ancestorOrigins && location.ancestorOrigins[0]) || '*';
 const el = (tag, cls, text) => {
@@ -600,6 +605,7 @@ function render() {
   $('tabSaved').setAttribute('aria-selected', String(S.tab === 'saved'));
   $('tabProgress').setAttribute('aria-selected', String(S.tab === 'progress'));
   if (S.tab === 'progress') renderProgress();
+  if (connected) maybeStartTour();
   if (OVERLAY) $('app').hidden = !connected;
   if (!connected) { reportSize(); return; }
   renderHeader();
@@ -1757,6 +1763,57 @@ function recordStat(counts) {
     .catch(() => {});
 }
 
+// ---------------------------------------------------------------- the tiger's tour
+// Shown the first time the panel connects to a video (settings.tourDone), and from the
+// shortcuts sheet. The tiger from the logo explains each part (panel/tour.js).
+const q1 = (sel) => document.querySelector(sel);
+const showTab = (tab) => () => { if (S.tab !== tab) { S.tab = tab; render(); if (tab === 'saved') renderReview(); } };
+const TOUR_STEPS = [
+  { title: 'Hi, I’m Zìmù’s tiger!', text: 'Let me show you around. It takes about a minute, and you can skip whenever you like.', before: showTab('lines') },
+  { target: () => $('line'), title: 'Tap any word', text: 'This is the line being said right now. Tap a word and I’ll tell you what it means. I pause the show while you read.' },
+  { target: () => $('enBtn'), title: 'Try first, then peek', text: 'The English is blurred so you can guess first. Tap it when you want to check.' },
+  { target: () => $('pinyinBtn'), title: () => `${$('readingLabel').textContent || 'Readings'} on or off`, text: () => `Switch on ${($('readingLabel').textContent || 'readings').toLowerCase()} to see how every word is read, right above it.` },
+  { target: () => $('overlayBtn'), title: 'Subtitles on the show', text: 'Show on video puts this line right on the picture, so you can stay on the show. You can tap words there too.' },
+  { target: () => $('speakLineBtn'), title: 'Hear it again, slower', text: 'Tap my little speaker and I’ll read the whole line out loud, a bit slower than the actors.' },
+  { target: () => q1('.controls'), title: 'Line by line', text: 'Jump back a line, play or pause, or skip ahead. The arrow keys and Space do the same.' },
+  { target: () => q1('.study'), title: 'Study tools', text: 'Replay the line, turn on Quiz for a quick check every few lines, pause after each line, or slow the show down.' },
+  {
+    target: () => $('card'),
+    title: 'Word cards',
+    text: 'Here’s a word card: what it means, how it’s read and how common it is. Save it to review later, tick ✓ if you already know it, or tap the speaker to hear it.',
+    before: () => { if (!S.sel) { const w = q1('#line .word:not(.gap)'); if (w) w.click(); } },
+    after: () => { if (S.sel) closeCard(); },
+  },
+  { target: () => q1('.transcript'), title: 'The whole script', text: 'Every line of the episode. Tap one to jump there. “Quiz this episode” tests you on what you’ve watched so far.' },
+  { target: () => q1('#viewProgress .progress'), title: 'Your progress', text: 'Your streak, quiz scores and how many words you know. I keep count for you.', before: showTab('progress') },
+  { target: () => q1('#viewSaved .page-head'), title: 'Saved words', text: 'Everything you save lands here. Review turns them into flashcards, and I’ll put a number on the toolbar icon when some are due.', before: showTab('saved') },
+  { target: () => $('keysBtn'), title: 'Shortcuts', text: 'Press ? any time for the keyboard shortcuts. You can watch this tour again from there, too.', before: showTab('lines') },
+  { title: 'That’s everything!', text: 'Happy watching. I’ll be right here whenever you tap a word.', done: 'Let’s go' },
+];
+function startTour() {
+  if (OVERLAY || (tour && tour.open)) return;
+  if ($('keysDlg').open) $('keysDlg').close();
+  tourResume = !S.paused && !!S.port;
+  if (tourResume) togglePlay();
+  tour = createTour({
+    steps: TOUR_STEPS,
+    mascot: q1('#themeBtn svg'),
+    calm: () => !!(calm && calm.matches),
+    onEnd: () => {
+      S.settings.tourDone = true;
+      saveSettings();
+      if (S.tab !== 'lines') { S.tab = 'lines'; render(); }
+      if (tourResume && S.paused) togglePlay();
+    },
+  });
+  tour.start();
+}
+function maybeStartTour() {
+  const forced = isDemo && new URLSearchParams(location.search).has('tour');
+  if (OVERLAY || (S.settings.tourDone && !forced) || (isDemo && !forced) || tourTimer || (tour && tour.open)) return;
+  tourTimer = setTimeout(() => { if (connectedView()) startTour(); else tourTimer = null; }, 900); // let the first line appear
+}
+
 // ---------------------------------------------------------------- progress tab
 const DAY_FMT = { weekday: 'short', day: 'numeric', month: 'short' };
 function renderProgress() {
@@ -2223,6 +2280,7 @@ function showKeys() {
   motion(d, [{ opacity: 0, transform: 'translateY(6px) scale(0.98)' }, { opacity: 1, transform: 'none' }], 180);
 }
 $('keysBtn').addEventListener('click', showKeys);
+$('tourBtn').addEventListener('click', startTour);
 $('keysClose').addEventListener('click', () => $('keysDlg').close());
 $('keysDlg').addEventListener('click', (e) => {
   // A click on the backdrop targets the dialog too, so check it landed outside the box.
