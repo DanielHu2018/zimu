@@ -107,16 +107,16 @@ button { cursor: pointer; }
 .controls { display: flex; align-items: center; justify-content: center; gap: 14px; padding-top: 2px; }
 .ctl { width: 44px; height: 44px; border-radius: 50%; border: 0; background: var(--raised); color: var(--muted); display: flex; align-items: center; justify-content: center; }
 .ctl.play { width: 54px; height: 54px; background: var(--acc); color: var(--on-acc); }
-.study { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px; }
-.chip { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--raised); color: var(--muted); font-size: 12px; font-weight: 700; white-space: nowrap; }
+.study { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.chip { flex: none; display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--raised); color: var(--muted); font-size: 12px; font-weight: 700; white-space: nowrap; }
 .chip[aria-pressed="true"], .chip.on { background: var(--tint); color: var(--acc-text); }
 .chip:disabled { opacity: 0.45; cursor: default; }
-/* Speed: a real dropdown dressed as a chip, icon drawn over its left padding. */
-.chip-select { position: relative; display: flex; color: var(--muted); }
-.chip-select svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); pointer-events: none; }
-.chip-select select.chip { appearance: none; -webkit-appearance: none; padding-left: 32px; font-family: inherit; cursor: pointer; }
-.chip-select.on { color: var(--acc-text); }
-.chip-select.on select.chip { background: var(--tint); color: var(--acc-text); }
+.chip-icon { width: 30px; padding: 0; justify-content: center; }
+/* Speed: a chip showing the speed, with the real dropdown laid invisibly over it (a visible
+   <select> is as wide as its longest option). */
+.chip-select { position: relative; }
+.chip-select select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; border: 0; border-radius: 999px; cursor: pointer; font: inherit; }
+.chip-select:focus-within { outline: 2px solid var(--acc); outline-offset: 2px; }
 
 /* Sidebar line box: one fixed height for every line (three rows with readings), so the
    controls never jump. Very long lines shrink (panel.js sets --line-scale) instead of growing. */

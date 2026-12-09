@@ -785,6 +785,7 @@ function renderStudy() {
     sel.add(o);
   }
   sel.value = value;
+  $('speedLabel').textContent = speedLabel(S.rate);
   $('speedChip').classList.toggle('on', Math.abs(S.rate - 1) > 0.01);
 }
 
