@@ -162,6 +162,7 @@ function demoPlatform() {
       const discL = [];
       let t = Number(params.get('t') ?? 729.4);
       let paused = params.get('playing') !== '1';
+      let rate = 1;
       let last = performance.now();
       const emit = (m) => setTimeout(() => msgL.forEach((cb) => cb(m)), 0);
       const dl = params.get('lang');
@@ -186,15 +187,16 @@ function demoPlatform() {
       }
       const timer = setInterval(() => {
         const now = performance.now();
-        if (!paused) t += (now - last) / 1000;
+        if (!paused) t += ((now - last) / 1000) * rate;
         last = now;
-        emit({ type: 'time', t, paused, duration: 1800, hasVideo: true });
+        emit({ type: 'time', t, paused, duration: 1800, hasVideo: true, rate });
       }, 150);
       return {
         postMessage(msg) {
           if (msg.type === 'pause') paused = true;
           else if (msg.type === 'play') paused = false;
           else if (msg.type === 'seek') t = msg.seconds;
+          else if (msg.type === 'rate') rate = msg.rate;
         },
         onMessage: { addListener: (cb) => msgL.push(cb) },
         onDisconnect: { addListener: (cb) => discL.push(cb) },

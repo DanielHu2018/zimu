@@ -1,7 +1,7 @@
 // Zìmù bridge (isolated world), shared by every site. The site adapter loaded before this
 // file (content/sites/*.js) sets window.__zimuSite. The bridge collects tracks from the
 // site's MAIN-world script, reports playback to the side panel and the on-video line over
-// "zimu" ports, relays play/pause/seek/fetch, and places the on-video line over the player.
+// "zimu" ports, relays play/pause/seek/rate/fetch, and places the on-video line over the player.
 //
 // Adapter interface (all optional except id, name, videoId):
 //   id, name                  site id and display name ("Netflix")
@@ -127,6 +127,7 @@
       paused: v ? v.paused : true,
       duration: v && Number.isFinite(v.duration) ? v.duration : 0,
       hasVideo: !!v,
+      rate: v ? v.playbackRate : 1,
     });
     const line = domLine();
     if (line !== lastDomLine) {
@@ -329,6 +330,7 @@
       switch (msg && msg.type) {
         case 'pause': if (v) v.pause(); break;
         case 'play': if (v) v.play().catch(() => {}); break;
+        case 'rate': if (v && msg.rate >= 0.25 && msg.rate <= 2) v.playbackRate = msg.rate; break;
         case 'seek':
           if (site.seek) site.seek(msg.seconds, toMain);
           else if (v && Number.isFinite(msg.seconds)) v.currentTime = Math.max(0, msg.seconds);

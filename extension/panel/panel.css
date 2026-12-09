@@ -107,6 +107,10 @@ button { cursor: pointer; }
 .controls { display: flex; align-items: center; justify-content: center; gap: 14px; padding-top: 2px; }
 .ctl { width: 44px; height: 44px; border-radius: 50%; border: 0; background: var(--raised); color: var(--muted); display: flex; align-items: center; justify-content: center; }
 .ctl.play { width: 54px; height: 54px; background: var(--acc); color: var(--on-acc); }
+.study { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px; }
+.chip { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--raised); color: var(--muted); font-size: 12px; font-weight: 700; white-space: nowrap; }
+.chip[aria-pressed="true"], .chip.on { background: var(--tint); color: var(--acc-text); }
+.chip:disabled { opacity: 0.45; cursor: default; }
 
 /* ---------- Word card ---------- */
 .card { margin: 12px 14px 0; padding: 16px 18px 14px; background: var(--raised); border: 1px solid var(--line); border-radius: 22px; box-shadow: 0 6px 18px var(--shadow); display: flex; flex-direction: column; gap: 10px; }
