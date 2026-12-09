@@ -381,7 +381,7 @@ function defaultTrackId() {
 }
 
 function englishTrack() {
-  const en = S.tracks.filter((t) => (/^en/i.test(t.language) || /^english/i.test(t.languageDescription || '')) && t.formats.length && !t.isForcedNarrative);
+  const en = S.tracks.filter((t) => (/^en\b/i.test(t.language) || /^english/i.test(t.languageDescription || '')) && t.formats.length && !t.isForcedNarrative);
   return en.find((t) => !isCC(t)) || en[0] || null;
 }
 
@@ -443,7 +443,7 @@ async function loadSubtitles() {
   // English line (independent of the Chinese track)
   const en = englishTrack();
   if (!en) {
-    const unsent = S.tracks.some((t) => /^en/i.test(t.language) && !t.formats.length && t.notLoaded);
+    const unsent = S.tracks.some((t) => /^en\b/i.test(t.language) && !t.formats.length && t.notLoaded);
     S.enStatus = unsent ? 'unsent' : S.tracks.length ? 'missing' : 'none';
   } else if (!S.enCues.length && S.enLoadingFor !== S.movieId) {
     const movieId = S.movieId;
@@ -975,6 +975,7 @@ function savedCard(it) {
 
 /** Saved words grouped by language (most recently used first), then by word type. */
 function renderSaved() {
+  if (OVERLAY) return; // the on-video line has no saved-words view
   const all = [...S.saved].sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0));
   const n = all.length;
   const q = fold($('savedSearch').value).trim();
@@ -983,7 +984,8 @@ function renderSaved() {
     ? `${items.length} of ${n} ${n === 1 ? 'word' : 'words'}`
     : `${n} ${n === 1 ? 'word' : 'words'} · by language and type`;
   $('exportBtn').disabled = !n;
-  $('savedSearch').closest('.saved-search').hidden = !n;
+  const searchBox = $('savedSearch').closest('.saved-search');
+  if (searchBox) searchBox.hidden = !n;
   const list = $('savedList');
   if (!n) {
     list.replaceChildren(el('p', 'saved-empty', 'Nothing saved yet. Tap a word while you watch, then press Save.'));

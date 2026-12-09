@@ -8,7 +8,10 @@
   const tracksByMovie = new Map(); // movieId -> { tracks, at }
   let latestMovie = null;
   const ports = new Set();
-  const pendingFetch = new Map(); // id -> port
+  // Page fetches in flight: bridge-wide id -> { port, id }. The panel and the on-video line
+  // each number their own requests from 1, so the bridge must not key by their ids.
+  const pendingFetch = new Map();
+  let fetchSeq = 0;
   let lastHref = location.href;
   let lastDomLine = null;
   let lastTitleKey = '';
@@ -85,10 +88,10 @@
       mainDiag = d.diag;
       sendState();
     } else if (d.type === 'fetchResult') {
-      const port = pendingFetch.get(d.id);
+      const req = pendingFetch.get(d.id);
       pendingFetch.delete(d.id);
-      if (port) {
-        try { port.postMessage({ type: 'pageFetchResult', id: d.id, ok: d.ok, text: d.text, error: d.error }); } catch (_) { /* gone */ }
+      if (req) {
+        try { req.port.postMessage({ type: 'pageFetchResult', id: req.id, ok: d.ok, text: d.text, error: d.error }); } catch (_) { /* gone */ }
       }
     }
   });
@@ -281,15 +284,16 @@
         case 'play': if (v) v.play().catch(() => {}); break;
         case 'seek': toMain({ type: 'seek', seconds: msg.seconds }); break;
         case 'pageFetch':
-          pendingFetch.set(msg.id, port);
-          toMain({ type: 'fetch', id: msg.id, url: msg.url });
+          fetchSeq += 1;
+          pendingFetch.set(fetchSeq, { port, id: msg.id });
+          toMain({ type: 'fetch', id: fetchSeq, url: msg.url });
           break;
         case 'getState': port.postMessage(stateMessage()); break;
       }
     });
     port.onDisconnect.addListener(() => {
       ports.delete(port);
-      for (const [id, p] of pendingFetch) if (p === port) pendingFetch.delete(id);
+      for (const [id, req] of pendingFetch) if (req.port === port) pendingFetch.delete(id);
       if (!ports.size && tickTimer) { clearInterval(tickTimer); tickTimer = null; }
     });
   });

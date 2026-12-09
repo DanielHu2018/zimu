@@ -10,7 +10,8 @@
     "build:vendor": "node scripts/vendor.mjs",
     "build": "npm run build:dict && npm run build:fonts && npm run build:vendor",
     "build:packs": "node scripts/build-packs.mjs",
-    "test": "node --test tests/*.test.js"
+    "test": "node --test tests/*.test.js",
+    "test:e2e": "node tests/e2e/overlay.e2e.mjs"
   },
   "devDependencies": {
     "@fontsource/noto-serif": "^5.3.1",
@@ -21,6 +22,7 @@
     "@fontsource/nunito": "^5.3.1",
     "cedict-json": "^1.2.0",
     "kuromoji": "^0.1.2",
+    "playwright-core": "^1.65.2",
     "to-jyutping": "^3.1.1"
   }
 }
