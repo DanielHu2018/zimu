@@ -87,7 +87,8 @@ const S = {
 
 // ================================================================ storage
 async function loadStorage() {
-  const got = await platform.storageGet(['settings', 'saved']);
+  const got = await platform.storageGet(['settings', 'saved', 'syncStatus']);
+  S.syncStatus = got.syncStatus || null;
   S.settings = { ...S.settings, ...(got.settings || {}) };
   S.saved = Array.isArray(got.saved) ? got.saved : [];
   applySettings();
@@ -108,6 +109,7 @@ platform.onStorageChanged((changes) => {
       if (next !== S.trackId) { S.trackId = next; S.trackAuto = false; S.sel = null; loadSubtitles(); }
     }
   }
+  if (changes.syncStatus) { S.syncStatus = changes.syncStatus.newValue || null; renderSaved(); }
   if (changes.saved) {
     S.saved = changes.saved.newValue || [];
     renderSavedCount();
@@ -1338,7 +1340,7 @@ function renderSaved() {
   const items = q ? all.filter((it) => savedMatches(it, q)) : all;
   $('savedSub').textContent = q
     ? `${items.length} of ${n} ${n === 1 ? 'word' : 'words'}`
-    : `${n} ${n === 1 ? 'word' : 'words'} · by language and type`;
+    : `${n} ${n === 1 ? 'word' : 'words'} · ${syncNote(n)}`;
   $('exportBtn').disabled = !n;
   const searchBox = $('savedSearch').closest('.saved-search');
   if (searchBox) searchBox.hidden = !n;
@@ -1418,6 +1420,15 @@ async function importCsv(file) {
   } catch (err) {
     flashSavedSub(`Couldn’t import: ${err && err.message ? err.message : err}`);
   }
+}
+
+// How saved words are syncing across the user's Chrome browsers (status from background.js).
+function syncNote(n) {
+  const st = S.syncStatus;
+  if (!n || !st) return 'by language and type';
+  if (st.error) return 'not syncing right now';
+  if (st.synced < st.total) return `newest ${st.synced} synced (sync space is full)`;
+  return 'synced';
 }
 
 function flashSavedSub(text) {

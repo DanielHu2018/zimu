@@ -1,3 +1,4 @@
+import { mergeSaved, mergeGone, tombstones, packSync, unpackSync, PREFIX } from './lib/sync.js';
 // Open the side panel when the toolbar icon is clicked.
 const enable = () => chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
 chrome.runtime.onInstalled.addListener(enable);
@@ -36,3 +37,64 @@ chrome.storage.onChanged.addListener((changes, area) => { if (area === 'local' &
 chrome.permissions.onAdded.addListener(() => syncGeneric().catch(() => {}));
 chrome.permissions.onRemoved.addListener(() => syncGeneric().catch(() => {}));
 chrome.runtime.onInstalled.addListener(() => syncGeneric().catch(() => {}));
+
+// ---------------------------------------------------------------- saved-word sync
+// Mirror saved words into chrome.storage.sync and merge what other browsers wrote
+// (see lib/sync.js). Only this worker touches sync storage, so the side panel and the
+// on-video line can't race each other.
+
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+let syncTimer = null;
+let syncing = Promise.resolve();
+// Run sync jobs one at a time; a burst of changes collapses into one run.
+function scheduleSync(delay = 1500) {
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(() => { syncing = syncing.then(syncSaved).catch((e) => console.warn('[Zìmù] sync', e)); }, delay);
+}
+
+async function syncSaved() {
+  const local = await chrome.storage.local.get(['saved', 'savedGone']);
+  const remote = unpackSync(await chrome.storage.sync.get(null));
+  const localSaved = Array.isArray(local.saved) ? local.saved : [];
+  const gone = mergeGone(local.savedGone || {}, remote.gone);
+  const merged = mergeSaved(localSaved, remote.saved, gone);
+  if (!same(merged, localSaved)) {
+    suppressTombstones = true; // this write is the merge itself, not a user deletion
+    await chrome.storage.local.set({ saved: merged });
+  }
+  if (!same(gone, local.savedGone || {})) await chrome.storage.local.set({ savedGone: gone });
+  // Write only the sync keys that changed (sync storage has write-rate limits).
+  const { items, synced, total } = packSync(merged, gone);
+  const current = await chrome.storage.sync.get(null);
+  const writes = Object.fromEntries(Object.entries(items).filter(([k, v]) => !same(current[k], v)));
+  const stale = Object.keys(current).filter((k) => k.startsWith(PREFIX) && !(k in items));
+  let error = '';
+  try {
+    if (Object.keys(writes).length) await chrome.storage.sync.set(writes);
+    if (stale.length) await chrome.storage.sync.remove(stale);
+  } catch (e) {
+    error = String(e && e.message || e);
+  }
+  const status = { synced: error ? 0 : synced, total, error };
+  const prev = (await chrome.storage.local.get('syncStatus')).syncStatus;
+  if (!same(prev, status)) await chrome.storage.local.set({ syncStatus: status });
+}
+
+let suppressTombstones = false;
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && changes.saved) {
+    if (suppressTombstones) suppressTombstones = false;
+    else {
+      // A word removed here: remember it, so the merge doesn't bring it back from sync.
+      const gone = tombstones(changes.saved.oldValue, changes.saved.newValue);
+      if (Object.keys(gone).length) {
+        chrome.storage.local.get('savedGone').then(({ savedGone }) => chrome.storage.local.set({ savedGone: mergeGone(savedGone || {}, gone) }));
+      }
+    }
+    scheduleSync();
+  }
+  if (area === 'sync' && Object.keys(changes).some((k) => k.startsWith(PREFIX))) scheduleSync();
+});
+chrome.runtime.onStartup.addListener(() => scheduleSync(0));
+chrome.runtime.onInstalled.addListener(() => scheduleSync(0));
+scheduleSync(3000);
