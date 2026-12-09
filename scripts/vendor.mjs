@@ -28,4 +28,8 @@ copyFileSync(join(pkg('kuromoji'), 'LICENSE-2.0.txt'), join(out, 'LICENSE-kuromo
 // to-jyutping (BSD-2-Clause), self-contained ES module
 copyFileSync(join(pkg('to-jyutping'), 'dist', 'index.mjs'), join(out, 'to-jyutping.mjs'));
 copyFileSync(join(pkg('to-jyutping'), 'LICENSE'), join(out, 'LICENSE-to-jyutping.txt'));
+// sql.js (MIT): SQLite in WebAssembly, loaded only when exporting an Anki deck
+copyFileSync(join(pkg('sql.js'), 'dist', 'sql-wasm.js'), join(out, 'sql-wasm.js'));
+copyFileSync(join(pkg('sql.js'), 'dist', 'sql-wasm.wasm'), join(out, 'sql-wasm.wasm'));
+copyFileSync(join(pkg('sql.js'), 'LICENSE'), join(out, 'LICENSE-sql.js.txt'));
 console.log('Wrote vendor/');

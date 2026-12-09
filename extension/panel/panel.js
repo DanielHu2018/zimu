@@ -8,6 +8,7 @@ import { pickVoice } from '../lib/speech.js';
 import { EVERY, nextKind, makeQuestion, availableKinds, isRight, shuffle } from '../lib/quiz.js';
 import { bump, streak, lastDays, accuracy } from '../lib/stats.js';
 import { mergeSaved, sumDays } from '../lib/sync.js';
+import { buildApkg } from '../lib/apkg.js';
 import { dueItems, dueCount, schedule, previewIntervals, intervalLabel, nextDue, GRADES } from '../lib/review.js';
 import { platform, isDemo, MODE } from './platform.js';
 import { createPackStore } from './packs.js';
@@ -1722,7 +1723,9 @@ function renderSaveBtn() {
 function savedItem({ word, seg, info, sentence, english, cueStart }) {
   const first = info?.blocks[0];
   const label = S.episode || S.title;
+  const level = S.engine && S.engine.levelOf ? S.engine.levelOf([word, seg.base, seg.text, seg.headReading]) : null;
   return {
+    level: level ? level.label : '',
     word,
     surface: seg.text,
     lang: S.lang ? S.lang.id : 'zh',
@@ -2143,6 +2146,51 @@ function flashSavedSub(text) {
   flashSavedSub.timer = setTimeout(() => renderSaved(), 3500);
 }
 
+// ---------------------------------------------------------------- Anki deck export
+let sqlReady = null;
+function loadSql() {
+  if (!sqlReady) {
+    sqlReady = new Promise((resolve, reject) => {
+      const sc = document.createElement('script');
+      sc.src = new URL('../vendor/sql-wasm.js', import.meta.url).href;
+      sc.onload = () => self.initSqlJs({ locateFile: (f) => new URL(`../vendor/${f}`, import.meta.url).href }).then(resolve, reject);
+      sc.onerror = () => reject(new Error('could not load the Anki exporter'));
+      document.head.append(sc);
+    });
+    sqlReady.catch(() => { sqlReady = null; });
+  }
+  return sqlReady;
+}
+async function exportApkg() {
+  const items = [...S.saved].sort((a, b) => (a.savedAt || 0) - (b.savedAt || 0)); // oldest first: Anki's new-card order
+  if (!items.length) return;
+  const btn = $('exportBtn');
+  btn.disabled = true;
+  try {
+    const SQL = await loadSql();
+    const levelOf = (it) => {
+      if (it.level) return it.level;
+      if (!S.engine || !S.engine.levelOf || (S.lang && S.lang.id) !== (it.lang || 'zh')) return '';
+      return S.engine.levelOf([it.word, it.surface])?.label || '';
+    };
+    const data = await buildApkg(items, { SQL, deckName: 'Zìmù', langName: (it) => (langById(it.lang || 'zh') || {}).name || '', levelOf });
+    const url = URL.createObjectURL(new Blob([data], { type: 'application/octet-stream' }));
+    const a = el('a');
+    a.href = url;
+    a.download = `zimu-${new Date().toISOString().slice(0, 10)}.apkg`;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    flashSavedSub(`Exported ${items.length} ${items.length === 1 ? 'word' : 'words'}: open the file to add them to Anki`);
+  } catch (err) {
+    console.warn('[Zìmù] Anki export', err);
+    flashSavedSub(`Couldn’t export: ${err && err.message ? err.message : err}`);
+  } finally {
+    btn.disabled = !S.saved.length;
+  }
+}
+
 function exportCsv() {
   const items = [...S.saved].sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0));
   if (!items.length) return;
@@ -2439,7 +2487,8 @@ $('speakLineBtn').addEventListener('click', speakLine);
 $('closeBtn').addEventListener('click', closeCard);
 $('saveBtn').addEventListener('click', toggleSave);
 $('knownBtn').addEventListener('click', toggleKnown);
-$('exportBtn').addEventListener('click', exportCsv);
+$('exportBtn').addEventListener('click', exportApkg);
+$('csvBtn').addEventListener('click', exportCsv);
 $('importBtn').addEventListener('click', () => $('importFile').click());
 $('importFile').addEventListener('change', (e) => {
   const f = e.target.files && e.target.files[0];

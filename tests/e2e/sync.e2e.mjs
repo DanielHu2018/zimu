@@ -98,6 +98,17 @@ try {
   await page.evaluate((d) => chrome.storage.sync.set({ 'zp:othercomp': { u: Date.now(), d: `${d.replace(/-/g, '')}=2,1,1,0,0` } }), day);
   await until(async () => Object.values((await chrome.storage.local.get('statsOthers')).statsOthers || {}).some((d) => d.reviews === 2), 'other computer progress arrives');
   console.log('e2e progress sync: ok');
+
+  // 7. Anki deck export runs sql.js (WebAssembly) under the extension's CSP.
+  await page.evaluate((list) => chrome.storage.local.set({ saved: list }), [word('电影', 2), word('明天', 1)]);
+  await page.waitForTimeout(300);
+  const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 15000 }), page.evaluate(() => document.getElementById('exportBtn').click())]);
+  assert.match(dl.suggestedFilename(), /^zimu-\d{4}-\d{2}-\d{2}\.apkg$/);
+  const { readFileSync } = await import('node:fs');
+  const bytes = readFileSync(await dl.path());
+  assert.equal(bytes.subarray(0, 2).toString(), 'PK', 'a zip file');
+  assert.ok(bytes.includes(Buffer.from('SQLite format 3')), 'holds the SQLite collection');
+  console.log('e2e anki export: ok');
 } finally {
   await ctx.close();
 }
