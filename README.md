@@ -12,6 +12,11 @@ The design and build spec live in `zimu-handoff/` (`SPEC.md`, `DESIGN.md`, `mock
 
 Chinese works offline straight away (`data/cedict.txt` is bundled). Every other language downloads its dictionary pack the first time you pick a track in it, then works offline.
 
+## On the video
+Turn on **Show on video** in the panel (under the pickers) to put the clickable line on the video itself, like normal subtitles; it also works in fullscreen. Netflix's own subtitles are hidden while it's on, clicking a word opens the card above the line, and the panel keeps the transcript, saved words and track settings (track, pinyin and English-line choices stay in sync both ways).
+- How: `content/netflix-bridge.js` frames `overlay/overlay.html` (an extension page, listed in `web_accessible_resources`) over the bottom of the player and moves it into the fullscreen element when needed. The page runs `panel/panel.js` in overlay mode and connects to the bridge like the panel does (it finds its tab via `whoami` in `background.js`), and reports its height so the frame fits.
+- Switching to or from fullscreen reloads the frame (the dictionary comes from cache), so an open word card closes.
+
 ## Language packs (built in the cloud)
 - `.github/workflows/packs.yml` builds the packs on GitHub Actions (monthly, or **Actions → Build language packs → Run workflow**) and publishes them to the [`packs` release](https://github.com/DanielHu2018/zimu/releases/tag/packs) with an `index.json` (file, size, SHA-256 for each pack).
 - The panel (`panel/packs.js`) downloads a pack on first use, checks its SHA-256, and caches it in Cache Storage. A new build is picked up automatically (the index changes the hash).
@@ -44,6 +49,7 @@ SPEC.md §4 describes Netflix's older manifest (`timedtexttracks[]` / `ttDownloa
 | `manifest.json`, `background.js` | MV3 manifest; toolbar click opens the side panel |
 | `content/netflix-main.js` | MAIN world: requests WebVTT, reads subtitle tracks, seeks via Netflix's player API |
 | `content/netflix-bridge.js` | Isolated world: port to the panel, playback time, play/pause, DOM-line fallback |
+| `overlay/` | The on-video line (`overlay.html` reuses the panel's markup; `overlay.css` styles it over video) |
 | `panel/` | Side panel (`panel.css` = mockup `tokens.css` + `panel.css` + a marked additions block); `packs.js` downloads packs, `engines.js` loads a language engine |
 | `lib/` | Subtitles, the CEDICT core, `pack.js`, and `langs/` (registry plus one engine per language family) |
 | `vendor/` | kuromoji (patched loader) and to-jyutping, copied by `scripts/vendor.mjs` |

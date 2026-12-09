@@ -1,14 +1,18 @@
 // Zìmù side panel: connection, state, rendering.
 import { parseSubtitles, cueIndexAt, overlappingText, formatTime } from '../lib/subtitles.js';
 import { LANGS, langById, langForTrack, guessLang } from '../lib/langs/registry.js';
-import { platform, isDemo } from './platform.js';
+import { platform, isDemo, MODE } from './platform.js';
 import { createPackStore } from './packs.js';
 import { createEngineLoader } from './engines.js';
 
 const packs = createPackStore({ indexUrl: platform.packIndexUrl, storageGet: platform.storageGet, storageSet: platform.storageSet });
 const engines = createEngineLoader({ dictUrl: platform.dictUrl, packs });
 
-const $ = (id) => document.getElementById(id);
+// The overlay page only has some of the panel's elements; missing ones resolve to a
+// detached stand-in so shared render code can run unchanged.
+const stubs = new Map();
+const $ = (id) => document.getElementById(id) || stubs.get(id) || stubs.set(id, document.createElement('div')).get(id);
+const OVERLAY = MODE === 'overlay';
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
   if (cls) n.className = cls;
@@ -57,7 +61,7 @@ const S = {
   enRevealed: false,
   userScrollAt: 0,
   lineKey: null,
-  settings: { theme: 'light', pinyin: false, english: 'blurred', lang: null },
+  settings: { theme: 'light', pinyin: false, english: 'blurred', lang: null, overlay: false, trackKey: null },
   saved: [],
   // language
   lang: null, // registry entry for the current line's language
@@ -77,6 +81,18 @@ function saveSettings() {
   platform.storageSet({ settings: S.settings });
 }
 platform.onStorageChanged((changes) => {
+  if (changes.settings && changes.settings.newValue) {
+    const before = S.settings.overlay;
+    const beforeTrack = S.settings.trackKey;
+    S.settings = { ...S.settings, ...changes.settings.newValue };
+    applySettings();
+    if (before !== S.settings.overlay) { S.lang = null; ensureEngine(); render(); }
+    // Track picked in the other view (sidebar <-> on-video line): follow it.
+    if (S.settings.trackKey !== beforeTrack && S.tracks.length) {
+      const next = defaultTrackId();
+      if (next !== S.trackId) { S.trackId = next; S.trackAuto = false; S.sel = null; loadSubtitles(); }
+    }
+  }
   if (changes.saved) {
     S.saved = changes.saved.newValue || [];
     renderSavedCount();
@@ -100,8 +116,12 @@ function applySettings() {
   $('pinyinBtn').setAttribute('aria-pressed', String(!!S.settings.pinyin));
   $('now').classList.toggle('show-pinyin', !!S.settings.pinyin && !!reading);
   $('enSel').value = S.settings.english;
+  $('overlayBtn').setAttribute('aria-pressed', String(!!S.settings.overlay));
   renderEnglish();
 }
+
+/** Sidebar with "Show on video" on: the line lives on the video, so the sidebar skips it. */
+const sidebarDefersToVideo = () => !OVERLAY && !!S.settings.overlay;
 
 // ================================================================ language engines
 function langStatusName(lang) {
@@ -110,6 +130,10 @@ function langStatusName(lang) {
 
 /** Make S.lang / S.engine follow the language of the current track (or on-screen text). */
 function ensureEngine() {
+  if (sidebarDefersToVideo()) {
+    S.lang = null; S.engine = null; S.engineStatus = '';
+    return;
+  }
   let lang = null;
   if (S.trackId === DOM_TRACK) lang = guessLang(S.domText, S.settings.lang);
   else lang = langForTrack(S.tracks.find((t) => t.id === S.trackId));
@@ -348,10 +372,12 @@ function learnableOrder(a, b) {
   return rank(la) - rank(lb) || trackScore(a) - trackScore(b);
 }
 
+const trackKeyOf = (t) => `${t.language}|${t.rawTrackType}|${t.isForcedNarrative}`;
+
 function defaultTrackId() {
   const tracks = S.tracks;
-  if (S.preferredLang) {
-    const same = tracks.find((t) => `${t.language}|${t.rawTrackType}|${t.isForcedNarrative}` === S.preferredLang);
+  for (const key of [S.preferredLang, S.settings.trackKey]) {
+    const same = key && tracks.find((t) => trackKeyOf(t) === key);
     if (same) return same.id;
   }
   const learnable = tracks.filter(isLearnable).sort(learnableOrder);
@@ -492,7 +518,10 @@ function render() {
   $('viewSaved').hidden = !connected || S.tab !== 'saved';
   $('tabLines').setAttribute('aria-selected', String(S.tab === 'lines'));
   $('tabSaved').setAttribute('aria-selected', String(S.tab === 'saved'));
-  if (!connected) return;
+  $('now').hidden = sidebarDefersToVideo();
+  $('overlayNote').hidden = !sidebarDefersToVideo();
+  if (OVERLAY) $('app').hidden = !connected;
+  if (!connected) { reportSize(); return; }
   renderHeader();
   renderTrackPicker();
   renderNotice();
@@ -503,6 +532,20 @@ function render() {
   renderCard();
   renderSavedCount();
   renderSaved();
+}
+
+// Overlay: tell the bridge how tall the content is so it can size the frame.
+function reportSize() {
+  if (!OVERLAY) return;
+  const app = document.getElementById('app');
+  const h = app && !app.hidden ? Math.ceil(app.getBoundingClientRect().height) : 0;
+  if (h !== reportSize.last) {
+    reportSize.last = h;
+    window.parent.postMessage({ zimuOverlay: 'size', height: h }, 'https://www.netflix.com');
+  }
+}
+if (OVERLAY && typeof ResizeObserver !== 'undefined') {
+  new ResizeObserver(() => reportSize()).observe(document.getElementById('app'));
 }
 
 function renderAll() {
@@ -746,7 +789,7 @@ function labelLine(x) {
 
 function renderCard() {
   const card = $('card');
-  if (!S.sel) { card.hidden = true; return; }
+  if (!S.sel || sidebarDefersToVideo()) { card.hidden = true; return; }
   card.hidden = false;
   const { seg, sentence } = S.sel;
 
@@ -988,9 +1031,11 @@ $('trackSel').addEventListener('change', (e) => {
   S.trackId = e.target.value;
   S.trackAuto = false;
   const t = S.tracks.find((x) => x.id === S.trackId);
-  S.preferredLang = t ? `${t.language}|${t.rawTrackType}|${t.isForcedNarrative}` : null;
+  S.preferredLang = t ? trackKeyOf(t) : null;
   const lang = langForTrack(t);
-  if (lang && lang.id !== S.settings.lang) { S.settings.lang = lang.id; saveSettings(); }
+  if (lang) S.settings.lang = lang.id;
+  S.settings.trackKey = S.preferredLang;
+  saveSettings();
   S.sel = null;
   if (S.pausedByUs) { send({ type: 'play' }); S.pausedByUs = false; }
   loadSubtitles();
@@ -1002,6 +1047,15 @@ $('enSel').addEventListener('change', (e) => {
   renderEnglish();
 });
 $('pinyinBtn').addEventListener('click', togglePinyin);
+$('overlayBtn').addEventListener('click', () => {
+  S.settings.overlay = !S.settings.overlay;
+  S.sel = null;
+  applySettings();
+  saveSettings();
+  S.lang = null;
+  ensureEngine();
+  render();
+});
 $('enBtn').addEventListener('click', () => {
   if (S.settings.english !== 'blurred') return;
   S.enRevealed = !S.enRevealed;

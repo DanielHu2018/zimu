@@ -10,6 +10,8 @@ const params = new URLSearchParams(location.search);
 const packIndexUrl = params.get('packs') === 'local' ? new URL('../dist-packs/index.json', import.meta.url).href : DEFAULT_INDEX_URL;
 const hasChrome = typeof chrome !== 'undefined' && chrome.tabs && chrome.storage;
 export const isDemo = !hasChrome || params.has('demo');
+// 'overlay' when running as the on-video line inside the Netflix page, else 'panel'.
+export const MODE = document.documentElement.dataset.mode === 'overlay' ? 'overlay' : 'panel';
 
 // ---------------------------------------------------------------- Chrome
 function chromePlatform() {
@@ -24,11 +26,13 @@ function chromePlatform() {
       chrome.storage.onChanged.addListener((changes, area) => { if (area === 'local') cb(changes); });
     },
     async activeTab() {
+      if (MODE === 'overlay') return chrome.runtime.sendMessage({ type: 'whoami' });
       await ready;
       const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
       return tab ? { id: tab.id, url: tab.url || '' } : null;
     },
     onTabsChanged(cb) {
+      if (MODE === 'overlay') return; // the overlay lives in one tab
       chrome.tabs.onActivated.addListener((info) => { if (windowId == null || info.windowId === windowId) cb(); });
       chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
         if (!tab.active || (windowId != null && tab.windowId !== windowId)) return;
@@ -125,7 +129,7 @@ const DEMO_SAVED = [
 ].map(([word, pinyin, defs, sentence, english, where], i) => ({ word, pinyin, defs, sentence, english, where, movieId: 'demo', savedAt: Date.now() - i * 60000 }));
 
 function demoPlatform() {
-  const store = { settings: { theme: params.get('theme') === 'dark' ? 'dark' : 'light', pinyin: params.get('pinyin') === 'on', english: params.get('english') || 'blurred' } };
+  const store = { settings: { theme: params.get('theme') === 'dark' ? 'dark' : 'light', pinyin: params.get('pinyin') === 'on', english: params.get('english') || 'blurred', overlay: params.get('overlay') === 'on' } };
   if (params.get('saved') === 'demo') store.saved = DEMO_SAVED;
   const storageListeners = [];
   const connected = params.get('connected') !== 'off';

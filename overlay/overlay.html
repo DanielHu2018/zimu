@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en" data-theme="light" data-mode="overlay">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zìmù on video</title>
+<link rel="stylesheet" href="../fonts/fonts.css">
+<link rel="stylesheet" href="../panel/panel.css">
+<link rel="stylesheet" href="overlay.css">
+<script type="module" src="../panel/panel.js"></script>
+</head>
+<body>
+<!-- The on-video line: same markup and classes as the side panel's "now" card and word card.
+     panel.js runs here in overlay mode (see panel/platform.js MODE). -->
+<div class="panel overlay-root" id="app" data-script="zh" hidden>
+  <section class="card overlay-card" id="card" aria-live="polite" hidden>
+    <div class="card-head">
+      <div class="card-word"><span class="card-hz" id="cardHz"></span><span class="card-py" id="cardPy"></span></div>
+      <div class="card-actions">
+        <button class="save" id="saveBtn" aria-pressed="false"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>Save</button>
+        <button class="close" id="closeBtn" aria-label="Close and resume"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      </div>
+    </div>
+    <div id="cardNotes"></div>
+    <p class="card-none" id="cardNone" hidden>No dictionary entry for this word.</p>
+    <ol class="defs" id="cardDefs"></ol>
+    <div id="cardExtras"></div>
+    <div id="cardMore"></div>
+    <div class="chars" id="cardChars"></div>
+    <div class="also" id="cardAlso"></div>
+    <div class="paused" id="pausedNote"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><ellipse cx="12" cy="16" rx="5" ry="4"/><circle cx="5.5" cy="10" r="2.2"/><circle cx="9.5" cy="6.5" r="2.2"/><circle cx="14.5" cy="6.5" r="2.2"/><circle cx="18.5" cy="10" r="2.2"/></svg>Paused for you. Closing this resumes playback.</div>
+  </section>
+
+  <section class="now overlay-now" id="now" data-theme="dark" aria-label="Current line">
+    <div class="overlay-tools">
+      <button class="switch-btn" id="pinyinBtn" aria-pressed="false"><span id="readingLabel">Pinyin</span> <span class="switch" aria-hidden="true"></span></button>
+    </div>
+    <div class="notice" id="trackNotice" hidden></div>
+    <div class="line" id="line"></div>
+    <button class="en" id="enBtn" aria-pressed="false" hidden>
+      <span class="en-text" id="enText"></span>
+      <span class="en-hint" id="enHint">Tap to reveal English</span>
+    </button>
+  </section>
+</div>
+</body>
+</html>

@@ -57,5 +57,15 @@
       ],
       "run_at": "document_start"
     }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "overlay/overlay.html"
+      ],
+      "matches": [
+        "https://www.netflix.com/*"
+      ]
+    }
   ]
 }

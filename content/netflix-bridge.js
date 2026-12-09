@@ -117,7 +117,63 @@
     }
   }
 
+  // ---------- On-video line ("Show on video") ----------
+  // An extension page framed over the bottom of the player. It connects back to this
+  // bridge like the side panel does; Netflix's own subtitles are hidden while it's on.
+  let overlayOn = false;
+  let frame = null;
+  let hideStyle = null;
+  const overlayHost = () => document.fullscreenElement || document.body;
+
+  function syncOverlay() {
+    const want = overlayOn && !!currentMovieId() && !!document.body;
+    if (want && !frame) {
+      frame = document.createElement('iframe');
+      frame.src = chrome.runtime.getURL('overlay/overlay.html');
+      frame.title = 'Zìmù';
+      frame.setAttribute('allowtransparency', 'true');
+      Object.assign(frame.style, {
+        position: 'fixed', left: '50%', bottom: '11%', transform: 'translateX(-50%)',
+        width: 'min(92vw, 1100px)', height: '0px', border: '0', margin: '0', padding: '0',
+        background: 'transparent', colorScheme: 'normal', zIndex: '2147483647', display: 'block',
+      });
+      overlayHost().appendChild(frame);
+      hideStyle = document.createElement('style');
+      hideStyle.textContent = '.player-timedtext { opacity: 0 !important; }';
+      document.documentElement.appendChild(hideStyle);
+    } else if (!want && frame) {
+      frame.remove();
+      hideStyle?.remove();
+      frame = null;
+      hideStyle = null;
+    }
+  }
+
+  chrome.storage.local.get('settings').then(({ settings }) => {
+    overlayOn = !!(settings && settings.overlay);
+    syncOverlay();
+  }).catch(() => {});
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== 'local' || !changes.settings) return;
+    overlayOn = !!(changes.settings.newValue && changes.settings.newValue.overlay);
+    syncOverlay();
+  });
+
+  window.addEventListener('message', (e) => {
+    if (!frame || e.source !== frame.contentWindow) return;
+    const d = e.data;
+    if (d && d.zimuOverlay === 'size' && Number.isFinite(d.height)) {
+      frame.style.height = `${Math.min(Math.max(0, d.height), Math.round(window.innerHeight * 0.85))}px`;
+    }
+  });
+
+  // Only the fullscreen element and its children are shown in fullscreen: follow it.
+  document.addEventListener('fullscreenchange', () => {
+    if (frame && !overlayHost().contains(frame)) overlayHost().appendChild(frame);
+  });
+
   setInterval(() => {
+    syncOverlay();
     if (location.href !== lastHref) {
       lastHref = location.href;
       lastDomLine = null;
