@@ -62,6 +62,7 @@ const S = {
   pausedByUs: false,
   pauseSentAt: 0,
   rate: 1,
+  replayIdx: -1, // cue being replayed (Replay button lit until it ends)
   autoPause: false, // sidebar only, so the on-video line doesn't pause twice
   autoPauseSt: createAutoPauseState(),
   // ui
@@ -324,10 +325,22 @@ function onTime(msg) {
   renderTime();
   updateCurrent();
   if (S.trackId === DOM_TRACK) renderEnglish(); // fallback mode: English follows the clock
+  checkReplayDone();
   stepAutoPause();
 }
 
 // Pause after each line. Only the sidebar acts, so the two views can't both pause.
+// Replay stays lit until the replayed line has played to its end (or another line is chosen).
+function setReplaying(idx) {
+  S.replayIdx = idx;
+  $('replayBtn').classList.toggle('on', idx >= 0);
+}
+function checkReplayDone() {
+  if (S.replayIdx < 0) return;
+  const c = S.cues[S.replayIdx];
+  if (!c || S.cur !== S.replayIdx || S.t >= c.end - 0.05) setReplaying(-1);
+}
+
 function stepAutoPause() {
   if (OVERLAY || S.trackId === DOM_TRACK) return;
   if (!autoPauseStep(S.autoPauseSt, { on: S.autoPause, t: S.t, paused: S.paused, cues: S.cues, now: Date.now() })) return;
@@ -1394,6 +1407,7 @@ function seekTo(seconds) {
   if (!Number.isFinite(seconds)) return;
   const target = seconds + 0.05; // land inside the cue, not on its edge
   send({ type: 'seek', seconds: target });
+  if (S.replayIdx >= 0) setReplaying(-1);
   S.seekSentAt = Date.now();
   S.seekTarget = target;
   noteSeek(S.autoPauseSt, S.cues, target, Date.now());
@@ -1411,6 +1425,7 @@ function seekRelative(delta) {
   else target = Math.min(cur + 1, S.cues.length - 1);
   if (cur < 0 && delta > 0) target = 0;
   seekTo(S.cues[target].start);
+  if (delta === 0) setReplaying(target);
   // Studying line by line: stepping to a line should play it, not just park on it.
   if (S.autoPause && S.paused && !S.sel && S.port) {
     send({ type: 'play' });
