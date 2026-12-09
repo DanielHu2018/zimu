@@ -45,3 +45,34 @@ export async function jlptFile() {
     license: 'JLPT levels: Jonathan Waller (tanos.co.uk), CC BY, via stephenmk/yomitan-jlpt-vocab (CC BY-SA 4.0).\n',
   };
 }
+
+/**
+ * freq.txt for Cantonese, counted from HKCanCor (Hong Kong Cantonese Corpus: transcribed
+ * conversations and radio, already word-segmented; CC BY 4.0), as hosted by pycantonese.
+ */
+export async function cantoneseFreqFile() {
+  const BASE = 'https://raw.githubusercontent.com/jacksonllee/pycantonese/main/src/pycantonese/data/hkcancor';
+  const listPath = await cached('hkcancor', 'files.json', 'https://api.github.com/repos/jacksonllee/pycantonese/contents/src/pycantonese/data/hkcancor');
+  const names = JSON.parse(readFileSync(listPath, 'utf8')).map((f) => f.name).filter((n) => n.endsWith('.cha'));
+  const counts = new Map();
+  for (const name of names) {
+    const text = readFileSync(await cached('hkcancor', name, `${BASE}/${name}`), 'utf8');
+    for (const line of text.split('\n')) {
+      if (!line.startsWith('*')) continue; // utterance lines: "*XXA:\tword word word ."
+      for (const w of line.slice(line.indexOf('\t') + 1).split(/\s+/)) {
+        if (/\p{Script=Han}/u.test(w)) counts.set(w, (counts.get(w) || 0) + 1);
+      }
+    }
+  }
+  let words = [...counts].filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([w]) => w);
+  // HKCanCor's spellings for some particles differ from what subtitles usually write; give the
+  // common spelling the same rank (placed right after the corpus spelling).
+  const VARIANTS = { 喇: ['啦', '嘞'], 𡃉: ['㗎'], 囖: ['咯', '囉'], 嘞: ['喇'] };
+  const have = new Set(words);
+  words = words.flatMap((w) => [w, ...(VARIANTS[w] || []).filter((v) => !have.has(v) && (have.add(v), true))]);
+  return {
+    file: { name: 'freq.txt', data: words.join('\n') + '\n' },
+    license: 'Word frequencies counted from HKCanCor (Hong Kong Cantonese Corpus, Luke & Wong), CC BY 4.0, via pycantonese.\n',
+    count: words.length,
+  };
+}

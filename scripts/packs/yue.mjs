@@ -5,6 +5,7 @@
 import { createRequire } from 'node:module';
 import { cached, readZip, clean } from '../lib/sources.mjs';
 import { fontPackFiles } from '../lib/fonts.mjs';
+import { cantoneseFreqFile } from '../lib/levels.mjs';
 
 const require = createRequire(import.meta.url);
 
@@ -69,10 +70,13 @@ export async function build() {
   }
 
   console.log(`yue: ${out.length} entries (${cantoCount} from CC-Canto)`);
+  const freq = await cantoneseFreqFile();
+  console.log(`yue: ${freq.count} words with frequencies (HKCanCor)`);
   return {
     files: [
+      freq.file,
       { name: 'yue.txt', data: out.join('\n') + '\n' },
-      { name: 'LICENSE.txt', data: 'CC-Canto and CC-CEDICT Cantonese readings (cantonese.org): CC BY-SA 3.0.\nCC-CEDICT (cc-cedict.org): CC BY-SA 4.0.\n' },
+      { name: 'LICENSE.txt', data: 'CC-Canto and CC-CEDICT Cantonese readings (cantonese.org): CC BY-SA 3.0.\nCC-CEDICT (cc-cedict.org): CC BY-SA 4.0.\n' + freq.license },
       ...fontPackFiles('@fontsource/noto-serif-hk', ['500.css', '700.css']),
     ],
   };

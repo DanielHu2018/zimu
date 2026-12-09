@@ -47,7 +47,7 @@ export function createEngineLoader({ dictUrl, packs }) {
     }
     const { files } = await packs.load(id, onProgress);
     const engine = await buildFromPack(id, files);
-    engine.levelOf = packLevelLookup(files);
+    engine.levelOf = packLevelLookup(files, id);
     return engine;
   }
 
@@ -74,11 +74,14 @@ export function createEngineLoader({ dictUrl, packs }) {
       return null;
     }
   }
-  function packLevelLookup(files) {
+  function packLevelLookup(files, id) {
     if (files.has('levels.txt')) {
       return createLevelLookup({ levels: parseLevels(textOf(files, 'levels.txt')), label: (l) => `JLPT ${l}`, title: (l) => `JLPT ${l} vocabulary` });
     }
-    if (files.has('freq.txt')) return createLevelLookup({ freq: parseFreq(textOf(files, 'freq.txt')) });
+    if (files.has('freq.txt')) {
+      // Cantonese ranks come from transcribed everyday speech (HKCanCor), others from subtitles.
+      return createLevelLookup({ freq: parseFreq(textOf(files, 'freq.txt')), freqWhere: id === 'yue' ? 'in spoken Cantonese' : 'in subtitles' });
+    }
     return null;
   }
 

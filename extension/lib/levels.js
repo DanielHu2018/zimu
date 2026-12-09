@@ -38,16 +38,16 @@ export const FREQ_BANDS = [
 ];
 
 /** Tag for a rank: { label, title }. */
-export function freqTag(rank) {
+export function freqTag(rank, where = 'in subtitles') {
   const [, label] = FREQ_BANDS.find(([max]) => rank <= max);
-  return { label, title: `#${rank.toLocaleString('en')} most common word in subtitles` };
+  return { label, title: `#${rank.toLocaleString('en')} most common word ${where}` };
 }
 
 /**
  * A lookup function (forms) -> { label, title } | null. Tries each form in order
  * (dictionary form first, then the word as it appears).
  */
-export function createLevelLookup({ levels, freq, label: show, title }) {
+export function createLevelLookup({ levels, freq, label: show, title, freqWhere }) {
   return (forms) => {
     const list = forms.filter(Boolean);
     if (levels) {
@@ -59,7 +59,7 @@ export function createLevelLookup({ levels, freq, label: show, title }) {
     if (freq) {
       let best = Infinity;
       for (const f of list) best = Math.min(best, freq.get(String(f).toLowerCase()) ?? Infinity);
-      if (best !== Infinity) return freqTag(best);
+      if (best !== Infinity) return freqTag(best, freqWhere);
     }
     return null;
   };

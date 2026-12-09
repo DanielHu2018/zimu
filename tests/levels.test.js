@@ -42,3 +42,16 @@ test('bundled HSK list covers common words, simplified and traditional', { skip:
   assert.ok(m.get('电影'), 'has 电影');
   assert.ok(m.size > 10000, String(m.size));
 });
+
+test('frequency titles say where the ranks come from', () => {
+  const lookup = createLevelLookup({ freq: parseFreq('係\n啊\n'), freqWhere: 'in spoken Cantonese' });
+  assert.equal(lookup(['啊']).title, '#2 most common word in spoken Cantonese');
+  assert.equal(freqTag(5).title, '#5 most common word in subtitles');
+});
+
+const yue = new URL('../build/packs/yue/freq.txt', import.meta.url);
+test('Cantonese pack frequencies (built pack) cover everyday words and particle spellings', { skip: !existsSync(yue) }, () => {
+  const m = parseFreq(readFileSync(yue, 'utf8'));
+  for (const w of ['佢', '嘅', '咗', '睇', '而家']) assert.ok(m.get(w) <= 1000, w);
+  assert.equal(m.get('啦'), m.get('喇') + 1); // subtitle spelling ranked with the corpus one
+});
