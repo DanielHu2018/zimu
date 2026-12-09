@@ -628,7 +628,8 @@ function switchTab(tab) {
   render();
   const view = $({ lines: 'viewWatch', saved: 'viewSaved', progress: 'viewProgress' }[tab]);
   for (const c of view.children) {
-    if (!c.hidden) motion(c, [{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], 160);
+    // Opacity only: moving the view would briefly make the panel taller and flash a scrollbar.
+    if (!c.hidden) motion(c, [{ opacity: 0 }, { opacity: 1 }], 160);
   }
   if (tab === 'lines') requestAnimationFrame(() => renderTranscriptCurrent(true));
   if (tab === 'saved') renderReview();
