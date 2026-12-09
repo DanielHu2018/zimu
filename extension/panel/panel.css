@@ -323,7 +323,7 @@ button { cursor: pointer; }
 .chart-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
 .chart-title { font-size: 14px; font-weight: 800; }
 .chart-sub { font-size: 11px; font-weight: 600; color: var(--dim); }
-.chart { height: 120px; display: flex; align-items: flex-end; gap: 4px; border-bottom: 1px solid var(--line); padding-top: 18px; }
+.chart { height: 132px; display: flex; align-items: flex-end; gap: 4px; border-bottom: 1px solid var(--line); padding-top: 30px; } /* headroom: the busiest day's number sits above its bar */
 .chart-col { position: relative; flex: 1 1 0; height: 100%; display: flex; align-items: flex-end; justify-content: center; cursor: default; outline: none; }
 .chart-col:focus-visible { box-shadow: 0 0 0 2px var(--acc); border-radius: 4px; }
 .chart-bar { width: 100%; max-width: 18px; min-height: 0; background: var(--bar); border-radius: 4px 4px 0 0; }
@@ -486,3 +486,6 @@ button { cursor: pointer; }
 .set-btn:hover { background: var(--tint); }
 .set-btn.danger { color: var(--muted); }
 .set-btn.confirm { background: var(--acc); color: var(--on-acc); }
+
+/* Narrow panels: slightly tighter chips keep the study row on one line */
+@media (max-width: 380px) { .study .chip:not(.chip-icon) { padding: 0 9px; } }
