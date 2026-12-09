@@ -63,6 +63,15 @@ try {
   await page.waitForTimeout(2500);
   assert.equal((await page.evaluate(async () => (await chrome.storage.local.get('saved')).saved.map((x) => x.word).join(','))), '一起', 'deleted word stays deleted');
   console.log('e2e sync: ok');
+
+  // 4. Review badge: the toolbar icon counts saved words that are due.
+  await page.evaluate((list) => chrome.storage.local.set({ saved: list }), [
+    word('电影', 5), { ...word('明天', 4), due: Date.now() - 1000 }, { ...word('一起', 3), due: Date.now() + 86400000 },
+  ]);
+  await until(async () => (await chrome.action.getBadgeText({})) === '2', 'badge shows 2 due (new + overdue)');
+  await page.evaluate(() => chrome.storage.local.set({ saved: [] }));
+  await until(async () => (await chrome.action.getBadgeText({})) === '', 'badge clears');
+  console.log('e2e badge: ok');
 } finally {
   await ctx.close();
 }

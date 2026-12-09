@@ -1,4 +1,5 @@
 import { mergeSaved, mergeGone, tombstones, packSync, unpackSync, PREFIX } from './lib/sync.js';
+import { dueCount } from './lib/review.js';
 // Open the side panel when the toolbar icon is clicked.
 const enable = () => chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
 chrome.runtime.onInstalled.addListener(enable);
@@ -98,3 +99,20 @@ chrome.storage.onChanged.addListener((changes, area) => {
 chrome.runtime.onStartup.addListener(() => scheduleSync(0));
 chrome.runtime.onInstalled.addListener(() => scheduleSync(0));
 scheduleSync(3000);
+
+// ---------------------------------------------------------------- review reminder badge
+// The toolbar icon shows how many saved words are due for review (like an unread count).
+// Recounted when saved words change and every 30 minutes, as words come due over time.
+async function updateBadge() {
+  const { saved } = await chrome.storage.local.get('saved');
+  const n = dueCount(Array.isArray(saved) ? saved : []);
+  await chrome.action.setBadgeText({ text: n ? (n > 99 ? '99+' : String(n)) : '' });
+  await chrome.action.setBadgeBackgroundColor({ color: '#E9853A' });
+  if (chrome.action.setBadgeTextColor) await chrome.action.setBadgeTextColor({ color: '#2B211A' });
+  await chrome.action.setTitle({ title: n ? `Open Zìmù: ${n} ${n === 1 ? 'word' : 'words'} to review` : 'Open Zìmù' });
+}
+chrome.storage.onChanged.addListener((changes, area) => { if (area === 'local' && changes.saved) updateBadge().catch(() => {}); });
+chrome.alarms.create('zimu-badge', { periodInMinutes: 30 });
+chrome.alarms.onAlarm.addListener((a) => { if (a.name === 'zimu-badge') updateBadge().catch(() => {}); });
+chrome.runtime.onStartup.addListener(() => updateBadge().catch(() => {}));
+updateBadge().catch(() => {});
