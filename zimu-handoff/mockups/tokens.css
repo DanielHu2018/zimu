@@ -1,0 +1,43 @@
+/* Zìmù design tokens. Light (cream + orange) is the default theme.
+   Values match the design canvas exactly. Use these names in the extension. */
+
+:root,
+[data-theme="light"] {
+  --bg: #FBF5EA;          /* panel background (cream) */
+  --surf: #F5EAD8;        /* sunk surfaces: now-playing card, tabs track, saved cards, char tiles */
+  --raised: #FFFDF8;      /* raised surfaces: word card, selects, active tab, round buttons */
+  --line: #EADBC2;        /* borders */
+  --text: #2B211A;        /* primary text */
+  --muted: #5A4A3C;       /* secondary text */
+  --dim: #725F4C;         /* tertiary text, labels, inactive */
+  --acc: #E9853A;         /* tiger orange: fills (play button, primary buttons, mascot) */
+  --acc-text: #9A4A08;    /* orange for TEXT on light grounds (passes 4.5:1) */
+  --tint: #FCE3CB;        /* soft peach: selected word, current transcript row, Save button */
+  --on-acc: #2B211A;      /* text/icons on --acc fills */
+  --stripe: #3A2A1E;      /* mascot stripes, eyes, nose */
+  --off: #E2D0B4;         /* switch track when off */
+  --knob: #FFFDF8;        /* switch knob */
+  --shadow: rgba(120, 80, 40, 0.10);
+  --cream: #FFF3E3;       /* mascot inner ears + muzzle (same in both themes) */
+  --blush: #F4A98C;       /* mascot cheeks, used at 70% opacity (same in both themes) */
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  --bg: #1A1613;
+  --surf: #241E19;
+  --raised: #2D2620;
+  --line: #3F352C;
+  --text: #F5ECDF;
+  --muted: #D2C3B0;
+  --dim: #A89886;
+  --acc: #F0A060;         /* apricot */
+  --acc-text: #F2A866;
+  --tint: rgba(240, 160, 96, 0.16);
+  --on-acc: #241A12;
+  --stripe: #2A1D14;
+  --off: #4A3F35;
+  --knob: #FFFDF8;
+  --shadow: rgba(0, 0, 0, 0.30);
+  color-scheme: dark;
+}

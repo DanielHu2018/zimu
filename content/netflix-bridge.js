@@ -1,0 +1,174 @@
+// Zìmù isolated-world bridge. Collects tracks from the MAIN script, reports playback
+// state to the side panel over a "zimu" port, and relays play/pause/seek/fetch commands.
+(function () {
+  'use strict';
+  if (window.__zimuBridge) return;
+  window.__zimuBridge = true;
+
+  const tracksByMovie = new Map(); // movieId -> { tracks, at }
+  let latestMovie = null;
+  const ports = new Set();
+  const pendingFetch = new Map(); // id -> port
+  let lastHref = location.href;
+  let lastDomLine = null;
+  let lastTitleKey = '';
+  let titleInfo = { title: '', episode: '' };
+  let tickTimer = null;
+  const scanCounts = new Map();
+  let lastScanAt = 0;
+  let mainDiag = null; // null = the MAIN-world script never reported
+
+  const video = () => {
+    const all = document.querySelectorAll('video');
+    return all.length ? all[all.length - 1] : null;
+  };
+  const currentMovieId = () => (/\/watch\/(\d+)/.exec(location.pathname) || [])[1] || null;
+
+  function toMain(msg) {
+    window.postMessage({ zimu: 'bridge', ...msg }, '*');
+  }
+
+  function readTitle() {
+    const el = document.querySelector('[data-uia="video-title"]');
+    if (!el) return;
+    const title = (el.querySelector('h4')?.textContent || '').trim();
+    const spans = [...el.querySelectorAll('span')].map((s) => s.textContent.trim());
+    let episode = '';
+    for (const s of [...spans, el.textContent]) {
+      const m = /S(?:eason)?\s*(\d+)\s*[:·.,]?\s*E(?:pisode)?\s*(\d+)/i.exec(s || '');
+      if (m) { episode = `S${m[1]} E${m[2]}`; break; }
+      const e = /^E(?:p\.?|pisode)?\s*(\d+)$/i.exec(s || '');
+      if (e) { episode = `E${e[1]}`; break; }
+    }
+    const fallback = title || (spans.length ? '' : el.textContent.trim());
+    if (title || episode || fallback) titleInfo = { title: title || fallback, episode, movieId: currentMovieId() };
+  }
+
+  function stateMessage() {
+    const id = currentMovieId();
+    let movieId = id;
+    let entry = id ? tracksByMovie.get(id) : null;
+    if (!entry && latestMovie && id) { // no exact match: fall back to the most recent manifest
+      entry = tracksByMovie.get(latestMovie);
+      movieId = latestMovie;
+    }
+    const info = titleInfo.movieId === id ? titleInfo : { title: '', episode: '' };
+    return {
+      type: 'state',
+      watching: !!id,
+      movieId,
+      tracks: entry ? entry.tracks : [],
+      title: info.title || '',
+      episode: info.episode || '',
+      href: location.href,
+      diag: mainDiag,
+    };
+  }
+
+  function broadcast(msg) {
+    for (const p of ports) {
+      try { p.postMessage(msg); } catch (_) { ports.delete(p); }
+    }
+  }
+  const sendState = () => broadcast(stateMessage());
+
+  window.addEventListener('message', (e) => {
+    if (e.source !== window) return;
+    const d = e.data;
+    if (!d || d.zimu !== 'main') return;
+    if (d.type === 'tracks' && Array.isArray(d.tracks)) {
+      const id = String(d.movieId || '');
+      tracksByMovie.set(id, { tracks: d.tracks, at: Date.now() });
+      latestMovie = id;
+      sendState();
+    } else if (d.type === 'diag') {
+      mainDiag = d.diag;
+      sendState();
+    } else if (d.type === 'fetchResult') {
+      const port = pendingFetch.get(d.id);
+      pendingFetch.delete(d.id);
+      if (port) {
+        try { port.postMessage({ type: 'pageFetchResult', id: d.id, ok: d.ok, text: d.text, error: d.error }); } catch (_) { /* gone */ }
+      }
+    }
+  });
+
+  function domLine() {
+    const c = document.querySelector('.player-timedtext-text-container')
+      || document.querySelector('.player-timedtext');
+    if (!c) return '';
+    return (c.innerText || c.textContent || '').trim();
+  }
+
+  function tick() {
+    if (!ports.size) return;
+    const v = video();
+    broadcast({
+      type: 'time',
+      t: v ? v.currentTime : 0,
+      paused: v ? v.paused : true,
+      duration: v && Number.isFinite(v.duration) ? v.duration : 0,
+      hasVideo: !!v,
+    });
+    const line = domLine();
+    if (line !== lastDomLine) {
+      lastDomLine = line;
+      broadcast({ type: 'domline', text: line });
+    }
+  }
+
+  setInterval(() => {
+    if (location.href !== lastHref) {
+      lastHref = location.href;
+      lastDomLine = null;
+      sendState();
+    }
+    if (!ports.size) return;
+    // No manifest understood for this title yet: ask MAIN to read the player's objects
+    // (every 3 s, at most 10 times per title).
+    const id = currentMovieId();
+    if (id && !(tracksByMovie.get(id)?.tracks.some((t) => t.formats.length))) {
+      const n = scanCounts.get(id) || 0;
+      if (n < 10 && Date.now() - lastScanAt > 3000) {
+        scanCounts.set(id, n + 1);
+        lastScanAt = Date.now();
+        toMain({ type: 'scan' });
+      }
+    }
+    readTitle();
+    const key = `${titleInfo.title}|${titleInfo.episode}|${titleInfo.movieId}`;
+    if (key !== lastTitleKey) {
+      lastTitleKey = key;
+      sendState();
+    }
+  }, 500);
+
+  chrome.runtime.onConnect.addListener((port) => {
+    if (port.name !== 'zimu') return;
+    ports.add(port);
+    readTitle();
+    port.postMessage(stateMessage());
+    lastDomLine = null;
+    toMain({ type: 'resend' });
+    if (!tickTimer) tickTimer = setInterval(tick, 150);
+
+    port.onMessage.addListener((msg) => {
+      const v = video();
+      switch (msg && msg.type) {
+        case 'pause': if (v) v.pause(); break;
+        case 'play': if (v) v.play().catch(() => {}); break;
+        case 'seek': toMain({ type: 'seek', seconds: msg.seconds }); break;
+        case 'pageFetch':
+          pendingFetch.set(msg.id, port);
+          toMain({ type: 'fetch', id: msg.id, url: msg.url });
+          break;
+        case 'getState': port.postMessage(stateMessage()); break;
+      }
+    });
+    port.onDisconnect.addListener(() => {
+      ports.delete(port);
+      for (const [id, p] of pendingFetch) if (p === port) pendingFetch.delete(id);
+      if (!ports.size && tickTimer) { clearInterval(tickTimer); tickTimer = null; }
+    });
+  });
+})();

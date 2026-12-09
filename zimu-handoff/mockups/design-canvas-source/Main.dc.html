@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Zìmù panel: watching</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&amp;family=Noto+Serif+SC:wght@400;500;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 400px; height: 900px; box-sizing: border-box; background: {{ t.bg }}; color: {{ t.text }}; font-family: Nunito, system-ui, sans-serif; display: flex; flex-direction: column; overflow: hidden">
+
+  <header style="display: flex; align-items: center; justify-content: space-between; padding: 18px 18px 14px; gap: 12px">
+    <div style="display: flex; align-items: center; gap: 10px">
+      <svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true"><circle cx="10" cy="11" r="6" fill="{{ t.acc }}"></circle><circle cx="30" cy="11" r="6" fill="{{ t.acc }}"></circle><circle cx="10" cy="11" r="3" fill="#FFF3E3"></circle><circle cx="30" cy="11" r="3" fill="#FFF3E3"></circle><ellipse cx="20" cy="23" rx="16" ry="13.5" fill="{{ t.acc }}"></ellipse><path d="M20 10.5v4M15 11.5l1.4 3.2M25 11.5l-1.4 3.2M4.5 21h4M5 25h3.5M35.5 21h-4M35 25h-3.5" stroke="{{ t.stripe }}" stroke-width="2" stroke-linecap="round" fill="none"></path><ellipse cx="20" cy="28" rx="7" ry="5" fill="#FFF3E3"></ellipse><circle cx="14" cy="21.5" r="1.8" fill="{{ t.stripe }}"></circle><circle cx="26" cy="21.5" r="1.8" fill="{{ t.stripe }}"></circle><circle cx="10.5" cy="26" r="2" fill="#F4A98C" opacity="0.7"></circle><circle cx="29.5" cy="26" r="2" fill="#F4A98C" opacity="0.7"></circle><path d="M18.6 25.6h2.8l-1.4 1.5z" fill="{{ t.stripe }}"></path><path d="M17.6 28.4q1.2 1.1 2.4 0q1.2 1.1 2.4 0" stroke="{{ t.stripe }}" stroke-width="1.2" stroke-linecap="round" fill="none"></path></svg>
+      <div style="display: flex; flex-direction: column; gap: 1px">
+        <div style="font-size: 19px; font-weight: 800; line-height: 1.1">Zìmù</div>
+        <div style="font-size: 12px; color: {{ t.dim }}">Netflix · S1 E4</div>
+      </div>
+    </div>
+    <div style="display: flex; background: {{ t.surf }}; border-radius: 999px; padding: 4px; gap: 2px">
+      <button style="font: inherit; border: 0; border-radius: 999px; padding: 6px 14px; font-size: 13px; font-weight: 700; background: {{ t.raised }}; color: {{ t.text }}; box-shadow: 0 1px 2px {{ t.shadow }}">Lines</button>
+      <button style="font: inherit; border: 0; border-radius: 999px; padding: 6px 14px; font-size: 13px; font-weight: 700; background: transparent; color: {{ t.dim }}">Saved 12</button>
+    </div>
+  </header>
+
+  <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 0 18px 14px">
+    <label style="display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: {{ t.dim }}">Subtitles
+      <select style="font: inherit; font-size: 13px; font-weight: 600; background: {{ t.raised }}; color: {{ t.text }}; border: 1px solid {{ t.line }}; border-radius: 12px; padding: 8px 10px"><option>中文（简体）</option></select>
+    </label>
+    <label style="display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: {{ t.dim }}">English line
+      <select style="font: inherit; font-size: 13px; font-weight: 600; background: {{ t.raised }}; color: {{ t.text }}; border: 1px solid {{ t.line }}; border-radius: 12px; padding: 8px 10px"><option>Blurred</option><option>Shown</option><option>Off</option></select>
+    </label>
+  </div>
+
+  <section style="margin: 0 14px; padding: 18px 18px 16px; background: {{ t.surf }}; border-radius: 22px; display: flex; flex-direction: column; gap: 12px">
+    <div style="display: flex; align-items: center; justify-content: space-between">
+      <div style="font-size: 12px; font-weight: 700; color: {{ t.accText }}; font-variant-numeric: tabular-nums">12:09</div>
+      <button onClick="{{ togglePinyin }}" style="font: inherit; display: flex; align-items: center; gap: 8px; border: 0; background: transparent; color: {{ t.muted }}; font-size: 12px; font-weight: 700; padding: 4px 0; min-height: 32px">Pinyin
+        <span style="width: 34px; height: 20px; border-radius: 999px; background: {{ switchBg }}; display: flex; align-items: center; padding: 3px; box-sizing: border-box; justify-content: {{ switchAlign }}"><span style="width: 14px; height: 14px; border-radius: 50%; background: #FFFDF8"></span></span>
+      </button>
+    </div>
+    <div style="display: flex; flex-wrap: wrap; gap: 2px; font-family: 'Noto Serif SC', serif">
+      <sc-for list="{{ words }}" as="w" hint-placeholder-count="7">
+        <button onClick="{{ w.pick }}" style="border: 0; border-radius: 12px; padding: 3px 5px 5px; display: flex; flex-direction: column; align-items: center; background: {{ w.bg }}; color: {{ w.color }}; cursor: pointer; font-family: inherit">
+          <sc-if value="{{ showPinyin }}" hint-placeholder-val="{{ false }}"><span style="font-family: Nunito, sans-serif; font-size: 11px; font-weight: 600; color: {{ t.dim }}; line-height: 1.3">{{ w.py }}</span></sc-if>
+          <span style="font-size: 28px; line-height: 1.4; font-weight: 500">{{ w.hz }}</span>
+        </button>
+      </sc-for>
+    </div>
+    <button onClick="{{ toggleEn }}" style="font: inherit; text-align: left; border: 0; background: transparent; padding: 0; color: {{ t.muted }}; font-size: 14px; line-height: 1.45; cursor: pointer; display: flex; flex-direction: column; gap: 2px">
+      <span style="filter: {{ enBlur }}">Let’s go see a movie together tomorrow.</span>
+      <span style="font-size: 11px; font-weight: 600; color: {{ t.dim }}">{{ enHint }}</span>
+    </button>
+    <div style="display: flex; align-items: center; justify-content: center; gap: 14px; padding-top: 2px">
+      <button aria-label="Previous line" style="width: 44px; height: 44px; border-radius: 50%; border: 0; background: {{ t.raised }}; color: {{ t.muted }}; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 19 9 12l9-7z"/><path d="M6 18V6"/></svg></button>
+      <button aria-label="Replay this line" style="width: 44px; height: 44px; border-radius: 50%; border: 0; background: {{ t.raised }}; color: {{ t.muted }}; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg></button>
+      <button aria-label="Play" style="width: 54px; height: 54px; border-radius: 50%; border: 0; background: {{ t.acc }}; color: {{ t.onAcc }}; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.2v13.6a1 1 0 0 0 1.5.9l10.6-6.8a1 1 0 0 0 0-1.7L9.5 4.3A1 1 0 0 0 8 5.2z"/></svg></button>
+      <button aria-label="Next line" style="width: 44px; height: 44px; border-radius: 50%; border: 0; background: {{ t.raised }}; color: {{ t.muted }}; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 5 9 7-9 7z"/><path d="M18 6v12"/></svg></button>
+    </div>
+  </section>
+
+  <sc-if value="{{ hasCard }}" hint-placeholder-val="{{ true }}">
+    <section style="margin: 12px 14px 0; padding: 16px 18px 14px; background: {{ t.raised }}; border: 1px solid {{ t.line }}; border-radius: 22px; box-shadow: 0 6px 18px {{ t.shadow }}; display: flex; flex-direction: column; gap: 10px">
+      <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 8px">
+        <div style="display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap">
+          <span style="font-family: 'Noto Serif SC', serif; font-size: 34px; font-weight: 700; line-height: 1.1">{{ card.hz }}</span>
+          <span style="font-size: 16px; font-weight: 700; color: {{ t.accText }}">{{ card.py }}</span>
+        </div>
+        <div style="display: flex; gap: 4px">
+          <button style="font: inherit; display: flex; align-items: center; gap: 6px; border: 0; background: {{ t.tint }}; color: {{ t.accText }}; border-radius: 999px; padding: 0 12px; height: 34px; font-size: 13px; font-weight: 800"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>Save</button>
+          <button onClick="{{ closeCard }}" aria-label="Close and resume" style="width: 34px; height: 34px; border: 0; background: transparent; color: {{ t.dim }}; border-radius: 50%; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+        </div>
+      </div>
+      <ol style="margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 3px; font-size: 14px; line-height: 1.45; color: {{ t.text }}">
+        <sc-for list="{{ card.defs }}" as="d" hint-placeholder-count="3"><li>{{ d }}</li></sc-for>
+      </ol>
+      <sc-if value="{{ card.hasMw }}" hint-placeholder-val="{{ true }}">
+        <div style="font-size: 12px; color: {{ t.dim }}">Measure words: <span style="color: {{ t.muted }}; font-weight: 600">{{ card.mw }}</span></div>
+      </sc-if>
+      <sc-if value="{{ card.hasChars }}" hint-placeholder-val="{{ true }}">
+        <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
+          <sc-for list="{{ card.chars }}" as="c" hint-placeholder-count="2">
+            <div style="background: {{ t.surf }}; border-radius: 14px; padding: 8px 10px; display: flex; flex-direction: column; gap: 1px">
+              <div style="display: flex; align-items: baseline; gap: 6px"><span style="font-family: 'Noto Serif SC', serif; font-size: 20px; font-weight: 700">{{ c.hz }}</span><span style="font-size: 12px; font-weight: 700; color: {{ t.accText }}">{{ c.py }}</span></div>
+              <div style="font-size: 12px; line-height: 1.35; color: {{ t.muted }}">{{ c.def }}</div>
+            </div>
+          </sc-for>
+        </div>
+      </sc-if>
+      <div style="display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 600; color: {{ t.dim }}"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><ellipse cx="12" cy="16" rx="5" ry="4"></ellipse><circle cx="5.5" cy="10" r="2.2"></circle><circle cx="9.5" cy="6.5" r="2.2"></circle><circle cx="14.5" cy="6.5" r="2.2"></circle><circle cx="18.5" cy="10" r="2.2"></circle></svg>Paused for you. Closing this resumes playback.</div>
+    </section>
+  </sc-if>
+
+  <section style="flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; margin-top: 16px">
+    <div style="display: flex; justify-content: space-between; align-items: baseline; padding: 0 20px 6px">
+      <div style="font-size: 14px; font-weight: 800">Transcript</div>
+      <div style="font-size: 11px; font-weight: 600; color: {{ t.dim }}">Auto-scroll on</div>
+    </div>
+    <div style="overflow: hidden; display: flex; flex-direction: column; gap: 2px; padding: 0 10px">
+      <sc-for list="{{ lines }}" as="l" hint-placeholder-count="5">
+        <button style="font: inherit; display: grid; grid-template-columns: 42px minmax(0, 1fr); gap: 8px; align-items: baseline; text-align: left; border: 0; border-radius: 14px; padding: 8px 10px; background: {{ l.bg }}; color: {{ l.color }}">
+          <span style="font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; color: {{ l.timeColor }}">{{ l.t }}</span>
+          <span style="font-family: 'Noto Serif SC', serif; font-size: 16px; line-height: 1.45; font-weight: 500">{{ l.zh }}</span>
+        </button>
+      </sc-for>
+    </div>
+  </section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"light"},"$preview":{"width":400,"height":900}}'>
+const THEMES = {
+  light: { bg: '#FBF5EA', surf: '#F5EAD8', raised: '#FFFDF8', line: '#EADBC2', text: '#2B211A', muted: '#5A4A3C', dim: '#725F4C', acc: '#E9853A', accText: '#9A4A08', tint: '#FCE3CB', onAcc: '#2B211A', stripe: '#3A2A1E', off: '#E2D0B4', shadow: 'rgba(120,80,40,0.10)' },
+  dark: { bg: '#1A1613', surf: '#241E19', raised: '#2D2620', line: '#3F352C', text: '#F5ECDF', muted: '#D2C3B0', dim: '#A89886', acc: '#F0A060', accText: '#F2A866', tint: 'rgba(240,160,96,0.16)', onAcc: '#241A12', stripe: '#2A1D14', off: '#4A3F35', shadow: 'rgba(0,0,0,0.30)' }
+};
+const WORDS = [
+  { hz: '我们', py: 'wǒ men', defs: ['we', 'us', 'ourselves', 'our'], chars: [['我', 'wǒ', 'I; me; my'], ['们', 'men', 'plural marker for pronouns']] },
+  { hz: '明天', py: 'míng tiān', defs: ['tomorrow'], chars: [['明', 'míng', 'bright; clear; next'], ['天', 'tiān', 'day; sky; heaven']] },
+  { hz: '一起', py: 'yī qǐ', defs: ['in the same place', 'together', 'with', 'altogether (in total)'], chars: [['一', 'yī', 'one; single; a'], ['起', 'qǐ', 'to rise; to get up']] },
+  { hz: '去', py: 'qù', defs: ['to go', 'to go to (a place)', 'to leave'], chars: [] },
+  { hz: '看', py: 'kàn', defs: ['to see', 'to look at', 'to read', 'to watch'], chars: [] },
+  { hz: '电影', py: 'diàn yǐng', defs: ['movie', 'film'], mw: '部 bù · 片 piàn · 场 chǎng', chars: [['电', 'diàn', 'electric; electricity'], ['影', 'yǐng', 'picture; image; film; shadow']] },
+  { hz: '吧', py: 'ba', defs: ['(particle suggesting something: “let’s…”)', '…right?', '…OK?'], chars: [] }
+];
+const LINES = [
+  { t: '12:03', zh: '你今天怎么这么开心？' },
+  { t: '12:06', zh: '因为我终于找到工作了！' },
+  { t: '12:09', zh: '我们明天一起去看电影吧', cur: true },
+  { t: '12:12', zh: '好啊，我请客。' },
+  { t: '12:15', zh: '真的吗？那我选电影。' },
+  { t: '12:19', zh: '随便你。' }
+];
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { sel: 5, showPinyin: false, revealEn: false }; }
+  renderVals() {
+    const t = THEMES[this.props.theme] || THEMES.light;
+    const { sel, showPinyin, revealEn } = this.state;
+    const w = sel == null ? null : WORDS[sel];
+    return {
+      t,
+      showPinyin,
+      switchBg: showPinyin ? t.acc : t.off,
+      switchAlign: showPinyin ? 'flex-end' : 'flex-start',
+      togglePinyin: () => this.setState({ showPinyin: !showPinyin }),
+      enBlur: revealEn ? 'none' : 'blur(5px)',
+      enHint: revealEn ? 'Tap to hide' : 'Tap to reveal English',
+      toggleEn: () => this.setState({ revealEn: !revealEn }),
+      words: WORDS.map((x, i) => ({
+        hz: x.hz, py: x.py,
+        bg: i === sel ? t.tint : 'transparent',
+        color: i === sel ? t.accText : t.text,
+        pick: () => this.setState({ sel: i })
+      })),
+      hasCard: !!w,
+      card: w ? {
+        hz: w.hz, py: w.py, defs: w.defs,
+        hasMw: !!w.mw, mw: w.mw || '',
+        hasChars: w.chars.length > 0,
+        chars: w.chars.map(([hz, py, def]) => ({ hz, py, def }))
+      } : { hz: '', py: '', defs: [], hasMw: false, mw: '', hasChars: false, chars: [] },
+      closeCard: () => this.setState({ sel: null }),
+      lines: LINES.map((l) => ({
+        t: l.t, zh: l.zh,
+        bg: l.cur ? t.tint : 'transparent',
+        color: l.cur ? t.text : t.dim,
+        timeColor: l.cur ? t.accText : t.dim
+      }))
+    };
+  }
+}
+</script>
+</body>
+</html>

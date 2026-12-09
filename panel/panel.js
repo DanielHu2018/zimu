@@ -1,0 +1,977 @@
+// Zìmù side panel: connection, state, rendering.
+import { Dictionary, segment, lookupCard, formatMeasureWords } from '../lib/dictionary.js';
+import { parseSubtitles, cueIndexAt, overlappingText, formatTime } from '../lib/subtitles.js';
+import { toMarks } from '../lib/pinyin.js';
+import { platform, isDemo } from './platform.js';
+
+const $ = (id) => document.getElementById(id);
+const el = (tag, cls, text) => {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text != null) n.textContent = text;
+  return n;
+};
+
+const ICON_PLAY = '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.2v13.6a1 1 0 0 0 1.5.9l10.6-6.8a1 1 0 0 0 0-1.7L9.5 4.3A1 1 0 0 0 8 5.2z"/></svg>';
+const ICON_PAUSE = '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6.5" y="5" width="4" height="14" rx="1.2"/><rect x="13.5" y="5" width="4" height="14" rx="1.2"/></svg>';
+const ICON_X = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
+const DOM_TRACK = 'dom';
+const AUTOSCROLL_PAUSE_MS = 4000;
+
+const S = {
+  // connection
+  tabId: null,
+  port: null,
+  gotMessage: false,
+  watching: false,
+  movieId: null,
+  tracks: [],
+  title: '',
+  episode: '',
+  // subtitles
+  trackId: null,
+  trackAuto: true, // true while the track was picked automatically
+  enStatus: 'none', // none | loading | ok | missing | failed
+  preferredLang: null, // remembers the user's pick across episodes
+  cues: [],
+  enCues: [],
+  trackNotice: '',
+  loadToken: 0,
+  domText: '',
+  domSeen: false,
+  domRows: [],
+  // playback
+  t: 0,
+  paused: true,
+  hasVideo: false,
+  cur: -1,
+  pausedByUs: false,
+  pauseSentAt: 0,
+  // ui
+  tab: 'lines',
+  sel: null, // { start, text, sentence, english, cueStart }
+  enRevealed: false,
+  userScrollAt: 0,
+  lineKey: null,
+  settings: { theme: 'light', pinyin: false, english: 'blurred' },
+  saved: [],
+  dict: null,
+};
+
+// ================================================================ storage
+async function loadStorage() {
+  const got = await platform.storageGet(['settings', 'saved']);
+  S.settings = { ...S.settings, ...(got.settings || {}) };
+  S.saved = Array.isArray(got.saved) ? got.saved : [];
+  applySettings();
+}
+function saveSettings() {
+  platform.storageSet({ settings: S.settings });
+}
+platform.onStorageChanged((changes) => {
+  if (changes.saved) {
+    S.saved = changes.saved.newValue || [];
+    renderSavedCount();
+    renderSaved();
+    renderSaveBtn();
+  }
+});
+
+function applySettings() {
+  const theme = S.settings.theme === 'dark' ? 'dark' : 'light';
+  document.documentElement.dataset.theme = theme;
+  const other = theme === 'dark' ? 'light' : 'dark';
+  $('themeBtn').setAttribute('aria-label', `Switch to ${other} theme`);
+  $('themeBtn').title = `Switch to ${other} theme`;
+  $('pinyinBtn').setAttribute('aria-pressed', String(!!S.settings.pinyin));
+  $('now').classList.toggle('show-pinyin', !!S.settings.pinyin);
+  $('enSel').value = S.settings.english;
+  renderEnglish();
+}
+
+// ================================================================ dictionary
+function loadDictionary() {
+  fetch(platform.dictUrl)
+    .then((r) => r.text())
+    .then((text) => {
+      S.dict = new Dictionary(text);
+      S.lineKey = null;
+      renderLine();
+      if (S.sel) renderCard();
+    })
+    .catch((err) => console.error('[Zìmù] dictionary failed to load', err));
+}
+
+// ================================================================ connection
+async function refreshTab() {
+  let tab = null;
+  try { tab = await platform.activeTab(); } catch (_) { /* ignore */ }
+  if (!tab || !platform.isNetflixUrl(tab.url)) {
+    disconnect();
+    S.tabId = tab ? tab.id : null;
+    render();
+    return;
+  }
+  if (S.port && S.tabId === tab.id) return;
+  connect(tab.id);
+}
+
+function connect(tabId) {
+  disconnect();
+  S.tabId = tabId;
+  let port;
+  try {
+    port = platform.connect(tabId);
+  } catch (_) {
+    render();
+    return;
+  }
+  S.port = port;
+  S.gotMessage = false;
+  port.onMessage.addListener((msg) => { if (S.port === port) onMessage(msg); });
+  port.onDisconnect.addListener(() => {
+    void (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.lastError);
+    if (S.port !== port) return;
+    S.port = null;
+    resetMovie();
+    render();
+  });
+}
+
+function disconnect() {
+  if (S.port) {
+    const p = S.port;
+    S.port = null;
+    try { p.disconnect(); } catch (_) { /* ignore */ }
+  }
+  S.gotMessage = false;
+  resetMovie();
+}
+
+function send(msg) {
+  if (!S.port) return;
+  try { S.port.postMessage(msg); } catch (_) { /* port gone */ }
+}
+
+function resetMovie() {
+  S.movieId = null;
+  S.tracks = [];
+  S.trackId = null;
+  S.cues = [];
+  S.enCues = [];
+  S.enLoadingFor = null;
+  S.enStatus = 'none';
+  S.trackAuto = true;
+  S.trackNotice = '';
+  S.loadToken++;
+  S.cur = -1;
+  S.sel = null;
+  S.pausedByUs = false;
+  S.domText = '';
+  S.domSeen = false;
+  S.domRows = [];
+  S.lineKey = null;
+  S.title = '';
+  S.episode = '';
+  S.watching = false;
+}
+
+function onMessage(msg) {
+  if (!msg || typeof msg !== 'object') return;
+  S.gotMessage = true;
+  switch (msg.type) {
+    case 'state': onState(msg); break;
+    case 'time': onTime(msg); break;
+    case 'domline': onDomLine(msg.text || ''); break;
+    case 'pageFetchResult': onPageFetchResult(msg); break;
+  }
+}
+
+function sameTracks(a, b) {
+  if (a.length !== b.length) return false;
+  return a.every((t, i) => t.id === b[i].id && t.formats.length === b[i].formats.length && (t.formats[0]?.urls[0] || '') === (b[i].formats[0]?.urls[0] || ''));
+}
+
+function onState(msg) {
+  const movieChanged = msg.movieId !== S.movieId || msg.watching !== S.watching;
+  if (movieChanged) {
+    const keep = { tabId: S.tabId };
+    resetMovie();
+    Object.assign(S, keep);
+  }
+  S.watching = !!msg.watching;
+  S.movieId = msg.movieId;
+  S.title = msg.title || '';
+  S.episode = msg.episode || '';
+  const diagKey = JSON.stringify(msg.diag);
+  if (diagKey !== S.diagKey) {
+    S.diagKey = diagKey;
+    S.diag = msg.diag || null;
+    console.info('[Zìmù] page script status', S.diag || 'not running');
+  }
+  const tracks = Array.isArray(msg.tracks) ? msg.tracks : [];
+  if (movieChanged || !sameTracks(tracks, S.tracks)) {
+    S.tracks = tracks;
+    console.info('[Zìmù] tracks', tracks.map((t) => `${t.language} ${t.rawTrackType}${t.isForcedNarrative ? ' forced' : ''}: ${t.formats.map((f) => f.fmt).join(',') || (t.imageOnly ? 'images only' : 'no files')}`));
+    // A fallback picked automatically (before the track list arrived) must not stick;
+    // only the user's own pick of the on-screen fallback is kept.
+    const keepChoice = S.trackId && (S.trackId === DOM_TRACK
+      ? !S.trackAuto
+      : tracks.some((t) => t.id === S.trackId));
+    if (!keepChoice) { S.trackId = defaultTrackId(); S.trackAuto = true; }
+    loadSubtitles();
+  }
+  render();
+}
+
+function onTime(msg) {
+  S.t = Number(msg.t) || 0;
+  S.hasVideo = !!msg.hasVideo;
+  const paused = !!msg.paused;
+  // The user resumed playback themselves: the card's "paused for you" no longer applies.
+  if (S.pausedByUs && !paused && Date.now() - S.pauseSentAt > 800) {
+    S.pausedByUs = false;
+    renderPausedNote();
+  }
+  if (paused !== S.paused) {
+    S.paused = paused;
+    renderPlayBtn();
+  }
+  renderTime();
+  updateCurrent();
+  if (S.trackId === DOM_TRACK) renderEnglish(); // fallback mode: English follows the clock
+}
+
+function onDomLine(text) {
+  const clean = text.replace(/\s*\n\s*/g, '\n').trim();
+  if (!clean) return; // keep the last line during gaps
+  const first = !S.domSeen;
+  S.domSeen = true;
+  if (clean !== S.domText) {
+    S.domText = clean;
+    const last = S.domRows[S.domRows.length - 1];
+    if (!last || last.text !== clean) S.domRows.push({ start: S.t, end: S.t, text: clean });
+    if (S.trackId === DOM_TRACK) {
+      renderLine();
+      renderTranscript();
+    }
+  }
+  if (first) {
+    if (!S.trackId) { S.trackId = DOM_TRACK; S.trackAuto = true; renderTrackPicker(); }
+    render();
+  }
+}
+
+// ---------------------------------------------------------------- page fetch fallback
+let fetchSeq = 0;
+const fetchWaiters = new Map();
+function pageFetch(url) {
+  return new Promise((resolve, reject) => {
+    if (!S.port) { reject(new Error('not connected')); return; }
+    const id = ++fetchSeq;
+    fetchWaiters.set(id, { resolve, reject });
+    send({ type: 'pageFetch', id, url });
+    setTimeout(() => {
+      if (fetchWaiters.delete(id)) reject(new Error('timeout'));
+    }, 20000);
+  });
+}
+function onPageFetchResult(msg) {
+  const w = fetchWaiters.get(msg.id);
+  if (!w) return;
+  fetchWaiters.delete(msg.id);
+  if (msg.ok) w.resolve(msg.text); else w.reject(new Error(msg.error || 'fetch failed'));
+}
+
+// ================================================================ tracks
+const isChinese = (t) => /^(zh|yue|cmn)/i.test(t.language) || /chinese|中文/i.test(t.languageDescription || '');
+const isSimplified = (t) => /^zh-(hans|cn|sg)|^cmn-hans/i.test(t.language) || /simplified|简体/i.test(t.languageDescription || '');
+const isCC = (t) => /closed/i.test(t.rawTrackType || '');
+
+function trackScore(t) {
+  return (t.isForcedNarrative ? 4 : 0) + (isSimplified(t) ? 0 : 2) + (isCC(t) ? 1 : 0);
+}
+
+function defaultTrackId() {
+  const tracks = S.tracks;
+  if (S.preferredLang) {
+    const same = tracks.find((t) => `${t.language}|${t.rawTrackType}|${t.isForcedNarrative}` === S.preferredLang);
+    if (same) return same.id;
+  }
+  const zh = tracks.filter(isChinese);
+  const textZh = zh.filter((t) => t.formats.length).sort((a, b) => trackScore(a) - trackScore(b));
+  if (textZh.length) return textZh[0].id;
+  if (zh.length) return [...zh].sort((a, b) => trackScore(a) - trackScore(b))[0].id;
+  if (S.domSeen || !tracks.length) return DOM_TRACK;
+  return DOM_TRACK;
+}
+
+function englishTrack() {
+  const en = S.tracks.filter((t) => (/^en/i.test(t.language) || /^english/i.test(t.languageDescription || '')) && t.formats.length && !t.isForcedNarrative);
+  return en.find((t) => !isCC(t)) || en[0] || null;
+}
+
+const ZH_LABELS = [
+  [/^zh-(hans|cn|sg)|^cmn-hans/i, '中文（简体）'],
+  [/^zh-(hant|tw)|^cmn-hant/i, '中文（繁體）'],
+  [/^zh-hk/i, '中文（香港）'],
+  [/^yue/i, '粵語'],
+];
+function trackLabel(t) {
+  let label = t.languageDescription || t.language || 'Unknown';
+  for (const [re, l] of ZH_LABELS) if (re.test(t.language)) { label = l; break; }
+  const extras = [];
+  if (isCC(t)) extras.push('CC');
+  if (t.isForcedNarrative) extras.push('forced');
+  if (!t.formats.length) extras.push(t.notLoaded ? 'no file' : 'images');
+  return extras.length ? `${label} · ${extras.join(' · ')}` : label;
+}
+
+async function loadTrackCues(track) {
+  const urls = track.formats.flatMap((f) => f.urls);
+  for (const url of urls) {
+    try {
+      const cues = parseSubtitles(await platform.fetchText(url));
+      if (cues.length) return cues;
+    } catch (_) { /* try the next one */ }
+  }
+  for (const url of urls) {
+    try {
+      const cues = parseSubtitles(await pageFetch(url));
+      if (cues.length) return cues;
+    } catch (_) { /* try the next one */ }
+  }
+  throw new Error('no usable subtitle file');
+}
+
+async function loadSubtitles() {
+  const token = ++S.loadToken;
+  S.cues = [];
+  S.cur = -1;
+  S.lineKey = null;
+  S.trackNotice = '';
+  const track = S.tracks.find((t) => t.id === S.trackId);
+
+  if (S.trackId !== DOM_TRACK && track) {
+    if (!track.formats.length && track.notLoaded) {
+      S.trackNotice = 'Netflix didn’t send the subtitle file for this track. Choose it in Netflix’s own subtitle menu, or reload the Netflix tab to retry.';
+    } else if (!track.formats.length) {
+      S.trackNotice = 'Netflix only provides image subtitles for this track, so its words can’t be read. Try another track or “On-screen text (fallback)”.';
+    } else {
+      S.trackNotice = 'Loading subtitles…';
+    }
+  }
+  renderAll();
+
+  // English line (independent of the Chinese track)
+  const en = englishTrack();
+  if (!en) {
+    const unsent = S.tracks.some((t) => /^en/i.test(t.language) && !t.formats.length && t.notLoaded);
+    S.enStatus = unsent ? 'unsent' : S.tracks.length ? 'missing' : 'none';
+  } else if (!S.enCues.length && S.enLoadingFor !== S.movieId) {
+    const movieId = S.movieId;
+    S.enLoadingFor = movieId;
+    S.enStatus = 'loading';
+    loadTrackCues(en).then((cues) => {
+      if (S.movieId !== movieId) return;
+      S.enCues = cues;
+      S.enStatus = 'ok';
+      S.lineKey = null;
+      renderLine();
+    }).catch((err) => {
+      if (S.movieId !== movieId) return;
+      console.warn('[Zìmù] English subtitles failed to load', err);
+      S.enLoadingFor = null;
+      S.enStatus = 'failed';
+      renderEnglish();
+    });
+  }
+
+  if (S.trackId === DOM_TRACK || !track || !track.formats.length) return;
+  try {
+    const cues = await loadTrackCues(track);
+    if (token !== S.loadToken) return;
+    S.cues = cues;
+    S.trackNotice = '';
+  } catch (_) {
+    if (token !== S.loadToken) return;
+    S.trackNotice = 'Couldn’t download this subtitle track. Try another track, or reload the Netflix tab.';
+  }
+  S.lineKey = null;
+  renderAll();
+}
+
+// ================================================================ current line
+function currentLine() {
+  if (S.trackId === DOM_TRACK) {
+    return S.domText ? { text: S.domText, start: null, end: null, index: -1 } : null;
+  }
+  if (S.cur < 0 || !S.cues[S.cur]) return null;
+  const c = S.cues[S.cur];
+  return { text: c.text, start: c.start, end: c.end, index: S.cur };
+}
+
+function updateCurrent() {
+  if (S.trackId === DOM_TRACK || !S.cues.length) return;
+  const idx = cueIndexAt(S.cues, S.t + 0.001);
+  if (idx === S.cur) return;
+  S.cur = idx;
+  renderLine();
+  renderTranscriptCurrent();
+}
+
+// ================================================================ rendering
+function connectedView() {
+  return !!(S.port && S.gotMessage && S.watching && (S.tracks.length || S.domSeen));
+}
+
+function render() {
+  const connected = connectedView();
+  $('hdrConnect').hidden = connected;
+  $('viewConnect').hidden = connected;
+  $('hdrMain').hidden = !connected;
+  $('viewWatch').hidden = !connected || S.tab !== 'lines';
+  $('viewSaved').hidden = !connected || S.tab !== 'saved';
+  $('tabLines').setAttribute('aria-selected', String(S.tab === 'lines'));
+  $('tabSaved').setAttribute('aria-selected', String(S.tab === 'saved'));
+  if (!connected) return;
+  renderHeader();
+  renderTrackPicker();
+  renderNotice();
+  renderLine();
+  renderControls();
+  renderPlayBtn();
+  renderTime();
+  renderCard();
+  renderSavedCount();
+  renderSaved();
+}
+
+function renderAll() {
+  render();
+  renderTranscript();
+}
+
+function renderHeader() {
+  const sub = S.episode ? `Netflix · ${S.episode}` : S.title ? `Netflix · ${S.title}` : 'Netflix';
+  $('brandSub').textContent = sub;
+}
+
+function renderTrackPicker() {
+  const sel = $('trackSel');
+  const zh = S.tracks.filter(isChinese);
+  const other = S.tracks.filter((t) => !isChinese(t));
+  const opts = [...zh, ...other].map((t) => {
+    const o = el('option', null, trackLabel(t));
+    o.value = t.id;
+    return o;
+  });
+  const dom = el('option', null, 'On-screen text (fallback)');
+  dom.value = DOM_TRACK;
+  opts.push(dom);
+  const sig = opts.map((o) => o.value + o.textContent).join('|');
+  if (sel.dataset.sig !== sig) {
+    sel.replaceChildren(...opts);
+    sel.dataset.sig = sig;
+  }
+  sel.value = S.trackId || DOM_TRACK;
+}
+
+function renderNotice() {
+  let text = S.trackNotice;
+  if (!text && S.trackId === DOM_TRACK && !S.domText) {
+    text = 'Waiting for on-screen subtitles. Turn on Chinese subtitles in Netflix’s player.';
+  } else if (!text && S.trackId === DOM_TRACK && !S.tracks.length) {
+    // Reading on-screen text only: no subtitle files, so no English line and no line skipping.
+    text = 'Netflix’s subtitle files weren’t picked up for this episode, so the English line and line skipping are off. Reload the Netflix tab to retry.';
+  }
+  $('trackNotice').textContent = text;
+  $('trackNotice').hidden = !text;
+}
+
+function wordPinyin(word) {
+  if (!S.dict) return '';
+  const e = S.dict.lookup(word)[0];
+  return e ? toMarks(e.pinyin) : '';
+}
+
+function renderLine() {
+  const line = currentLine();
+  const key = `${line ? line.text : ''}|${line ? line.index : ''}|${S.sel ? S.sel.start + S.sel.text + S.sel.sentence : ''}|${!!S.dict}`;
+  if (key !== S.lineKey) {
+    S.lineKey = key;
+    if (!line || line.text !== S.lastLineText) S.enRevealed = false;
+    S.lastLineText = line ? line.text : '';
+    const box = $('line');
+    if (!line) {
+      const waiting = S.cues.length ? 'The first line will show up here.' : '';
+      box.replaceChildren(...(waiting ? [el('div', 'line-empty', waiting)] : []));
+    } else if (!S.dict) {
+      box.replaceChildren(el('span', 'punct', line.text));
+    } else {
+      const nodes = [];
+      for (const seg of segment(line.text, S.dict)) {
+        if (seg.word) {
+          const b = el('button', 'word');
+          const selected = S.sel && S.sel.sentence === line.text && S.sel.start === seg.start && S.sel.text === seg.text;
+          b.setAttribute('aria-pressed', String(!!selected));
+          b.append(el('span', 'py', wordPinyin(seg.text)), el('span', 'hz', seg.text));
+          b.addEventListener('click', () => selectWord(seg.start, seg.text, line));
+          nodes.push(b);
+        } else {
+          seg.text.split('\n').forEach((part, i) => {
+            if (i > 0) nodes.push(el('span', 'line-break'));
+            if (part.trim()) nodes.push(el('span', 'punct', part.trim()));
+          });
+        }
+      }
+      box.replaceChildren(...nodes);
+    }
+  }
+  renderEnglish();
+  renderNotice();
+}
+
+function englishText() {
+  const line = currentLine();
+  if (!line || !S.enCues.length) return '';
+  if (line.start == null) {
+    // On-screen fallback has no cue timing: use the English cue at the playback time,
+    // keeping it through short gaps like the Chinese line.
+    const i = cueIndexAt(S.enCues, S.t);
+    return i >= 0 && S.t < S.enCues[i].end + 1.5 ? S.enCues[i].text.replace(/\n/g, ' ') : '';
+  }
+  return overlappingText(S.enCues, line.start, line.end);
+}
+
+const EN_STATUS_TEXT = {
+  missing: 'This title has no English text subtitles.',
+  unsent: 'Netflix didn’t send the English subtitle file. Reload the Netflix tab to retry.',
+  failed: 'Couldn’t load the English subtitles. Reload the Netflix tab to retry.',
+};
+
+function renderEnglish() {
+  const mode = S.settings.english;
+  const text = englishText();
+  const btn = $('enBtn');
+  const status = mode !== 'off' && !text && currentLine() ? EN_STATUS_TEXT[S.enStatus] : '';
+  btn.hidden = mode === 'off' || (!text && !status);
+  btn.disabled = !text;
+  $('enText').textContent = text;
+  $('enText').hidden = !text;
+  const revealed = mode === 'shown' || S.enRevealed;
+  btn.setAttribute('aria-pressed', String(revealed));
+  $('enHint').hidden = mode === 'shown' && !status;
+  $('enHint').textContent = status || (S.enRevealed ? 'Tap to hide' : 'Tap to reveal English');
+}
+
+function renderControls() {
+  const seekable = S.trackId !== DOM_TRACK && S.cues.length > 0;
+  for (const id of ['prevBtn', 'replayBtn', 'nextBtn']) $(id).disabled = !seekable;
+}
+
+function renderPlayBtn() {
+  const b = $('playBtn');
+  b.innerHTML = S.paused ? ICON_PLAY : ICON_PAUSE;
+  b.setAttribute('aria-label', S.paused ? 'Play' : 'Pause');
+}
+
+function renderTime() {
+  const txt = formatTime(S.t);
+  if ($('time').textContent !== txt) $('time').textContent = txt;
+}
+
+// ---------------------------------------------------------------- transcript
+function transcriptRows() {
+  return S.trackId === DOM_TRACK ? S.domRows : S.cues;
+}
+
+function renderTranscript() {
+  const rows = transcriptRows();
+  const dom = S.trackId === DOM_TRACK;
+  const box = $('rows');
+  box.replaceChildren(...rows.map((c, i) => {
+    const r = el('button', 'row');
+    r.dataset.i = i;
+    if (dom) r.disabled = true;
+    else r.addEventListener('click', () => seekTo(c.start));
+    r.append(el('span', 'row-time', formatTime(c.start)), el('span', 'row-zh', c.text.replace(/\n/g, ' ')));
+    return r;
+  }));
+  S.renderedCur = null;
+  renderTranscriptCurrent(true);
+}
+
+function renderTranscriptCurrent(instant = false) {
+  const box = $('rows');
+  const idx = S.trackId === DOM_TRACK ? S.domRows.length - 1 : S.cur;
+  if (S.renderedCur === idx && !instant) return;
+  const prev = box.querySelector('.row[aria-current="true"]');
+  if (prev) prev.removeAttribute('aria-current');
+  S.renderedCur = idx;
+  const row = idx >= 0 ? box.children[idx] : null;
+  if (!row) return;
+  row.setAttribute('aria-current', 'true');
+  if (Date.now() - S.userScrollAt > AUTOSCROLL_PAUSE_MS) scrollRowIntoView(row, instant);
+}
+
+function scrollRowIntoView(row, instant) {
+  const box = $('rows');
+  const top = row.offsetTop - box.offsetTop;
+  const target = Math.max(0, top - box.clientHeight / 3);
+  box.scrollTo({ top: target, behavior: instant ? 'auto' : 'smooth' });
+}
+
+function noteUserScroll() {
+  S.userScrollAt = Date.now();
+  $('autoScroll').textContent = 'Auto-scroll paused';
+  clearTimeout(noteUserScroll.timer);
+  noteUserScroll.timer = setTimeout(() => {
+    $('autoScroll').textContent = 'Auto-scroll on';
+    const row = $('rows').querySelector('.row[aria-current="true"]');
+    if (row) scrollRowIntoView(row, false);
+  }, AUTOSCROLL_PAUSE_MS);
+}
+
+// ---------------------------------------------------------------- word card
+function selectWord(start, text, line) {
+  const sentence = line ? line.text : S.sel?.sentence || '';
+  const english = line && line.start != null ? overlappingText(S.enCues, line.start, line.end) : (S.sel?.english || '');
+  const cueStart = line && line.start != null ? line.start : (S.sel?.cueStart ?? S.t);
+  S.sel = { start, text, sentence, english, cueStart };
+  if (!S.paused && S.port) {
+    send({ type: 'pause' });
+    S.pausedByUs = true;
+    S.pauseSentAt = Date.now();
+    S.paused = true;
+    renderPlayBtn();
+  }
+  renderLine();
+  renderCard();
+}
+
+function closeCard() {
+  if (!S.sel) return;
+  S.sel = null;
+  if (S.pausedByUs) {
+    send({ type: 'play' });
+    S.paused = false;
+    renderPlayBtn();
+  }
+  S.pausedByUs = false;
+  renderLine();
+  renderCard();
+}
+
+function defsList(defs) {
+  return defs.map((d) => el('li', null, d));
+}
+
+function mwLine(mws) {
+  const div = el('div', 'mw', 'Measure words: ');
+  div.append(el('span', null, formatMeasureWords(mws)));
+  return div;
+}
+
+function renderCard() {
+  const card = $('card');
+  if (!S.sel) { card.hidden = true; return; }
+  card.hidden = false;
+  const { text, start, sentence } = S.sel;
+  $('cardHz').textContent = text;
+
+  if (!S.dict) {
+    $('cardPy').textContent = '';
+    $('cardNone').textContent = 'Loading the dictionary…';
+    $('cardNone').hidden = false;
+    for (const id of ['cardDefs', 'cardMw', 'cardMore', 'cardChars', 'cardAlso']) $(id).hidden = true;
+    renderSaveBtn();
+    renderPausedNote();
+    return;
+  }
+
+  const info = lookupCard(S.dict, sentence, start, text);
+  S.sel.info = info;
+  const [first, ...more] = info.readings;
+  $('cardPy').textContent = first ? first.pinyin : '';
+  $('cardNone').textContent = 'No dictionary entry for this word.';
+  $('cardNone').hidden = info.found;
+  $('cardDefs').hidden = !first;
+  $('cardDefs').replaceChildren(...(first ? defsList(first.defs) : []));
+  const mw = first && first.measureWords.length ? formatMeasureWords(first.measureWords) : '';
+  $('cardMw').hidden = !mw;
+  $('cardMw').querySelector('span').textContent = mw;
+
+  $('cardMore').hidden = !more.length;
+  $('cardMore').replaceChildren(...more.map((r) => {
+    const block = el('div', 'reading');
+    block.append(el('span', 'card-py', r.pinyin));
+    const ol = el('ol', 'defs');
+    ol.append(...defsList(r.defs));
+    block.append(ol);
+    if (r.measureWords.length) block.append(mwLine(r.measureWords));
+    return block;
+  }));
+
+  $('cardChars').hidden = !info.chars.length;
+  $('cardChars').replaceChildren(...info.chars.map((c) => {
+    const tile = el('div', 'char');
+    const top = el('div', 'char-top');
+    top.append(el('span', 'char-hz', c.hz), el('span', 'char-py', c.py));
+    tile.append(top, el('div', 'char-def', c.def));
+    return tile;
+  }));
+
+  $('cardAlso').hidden = !info.alternatives.length;
+  $('cardAlso').replaceChildren(...(info.alternatives.length ? [el('span', null, 'Also:')] : []), ...info.alternatives.map((a) => {
+    const b = el('button', 'also-word');
+    b.setAttribute('aria-label', `${a.word} ${a.py}: ${a.def}`);
+    b.title = a.def;
+    b.append(el('span', 'zh', a.word), el('span', null, a.py));
+    b.addEventListener('click', () => {
+      S.sel = { ...S.sel, start: a.start, text: a.word };
+      renderLine();
+      renderCard();
+    });
+    return b;
+  }));
+
+  renderSaveBtn();
+  renderPausedNote();
+}
+
+function renderPausedNote() {
+  $('pausedNote').hidden = !S.pausedByUs;
+}
+
+// ---------------------------------------------------------------- saved words
+const savedKey = (word, sentence) => `${word}\u0000${sentence}`;
+function isSaved(word, sentence) {
+  const k = savedKey(word, sentence);
+  return S.saved.some((s) => savedKey(s.word, s.sentence) === k);
+}
+
+function renderSaveBtn() {
+  const pressed = !!S.sel && isSaved(S.sel.text, S.sel.sentence);
+  $('saveBtn').setAttribute('aria-pressed', String(pressed));
+  $('saveBtn').setAttribute('aria-label', pressed ? 'Saved. Click to remove' : 'Save');
+}
+
+function toggleSave() {
+  if (!S.sel) return;
+  const { text, sentence, english, cueStart } = S.sel;
+  const k = savedKey(text, sentence);
+  let saved;
+  if (isSaved(text, sentence)) {
+    saved = S.saved.filter((s) => savedKey(s.word, s.sentence) !== k);
+  } else {
+    const info = S.sel.info || (S.dict ? lookupCard(S.dict, sentence, S.sel.start, text) : null);
+    const first = info?.readings[0];
+    const label = S.episode || S.title;
+    saved = [{
+      word: text,
+      pinyin: first ? first.pinyin : '',
+      defs: first ? first.defs.slice(0, 3) : [],
+      sentence,
+      english: english || '',
+      where: label ? `${label} · ${formatTime(cueStart)}` : formatTime(cueStart),
+      movieId: S.movieId || '',
+      savedAt: Date.now(),
+    }, ...S.saved];
+  }
+  S.saved = saved;
+  platform.storageSet({ saved });
+  renderSaveBtn();
+  renderSavedCount();
+  renderSaved();
+}
+
+function renderSavedCount() {
+  $('tabSaved').textContent = `Saved ${S.saved.length}`;
+}
+
+function renderSaved() {
+  const items = [...S.saved].sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0));
+  const n = items.length;
+  $('savedSub').textContent = `${n} ${n === 1 ? 'word' : 'words'} · newest first`;
+  $('exportBtn').disabled = !n;
+  const list = $('savedList');
+  if (!n) {
+    list.replaceChildren(el('p', 'saved-empty', 'Nothing saved yet. Tap a word while you watch, then press Save.'));
+    return;
+  }
+  list.replaceChildren(...items.map((it) => {
+    const card = el('article', 'saved');
+    const top = el('div', 'saved-top');
+    const word = el('div', 'saved-word');
+    word.append(el('span', 'saved-hz', it.word), el('span', 'saved-py', it.pinyin), el('span', 'saved-def', (it.defs || []).join('; ')));
+    const rm = el('button', 'remove');
+    rm.setAttribute('aria-label', 'Remove ' + it.word);
+    rm.innerHTML = ICON_X;
+    rm.addEventListener('click', () => removeSaved(it));
+    top.append(word, rm);
+
+    const s = el('div', 'saved-sentence');
+    s.lang = 'zh';
+    const sentence = (it.sentence || '').replace(/\n/g, ' ');
+    const at = sentence.indexOf(it.word);
+    if (at >= 0) s.append(sentence.slice(0, at), el('mark', null, it.word), sentence.slice(at + it.word.length));
+    else s.append(sentence);
+
+    const meta = el('div', 'saved-meta');
+    meta.append(el('span', null, it.english || ''), el('span', null, it.where || ''));
+    card.append(top, s, meta);
+    return card;
+  }));
+}
+
+function removeSaved(item) {
+  const k = savedKey(item.word, item.sentence);
+  S.saved = S.saved.filter((s) => !(savedKey(s.word, s.sentence) === k && s.savedAt === item.savedAt));
+  platform.storageSet({ saved: S.saved });
+  renderSavedCount();
+  renderSaved();
+  renderSaveBtn();
+}
+
+export function savedToCsv(items) {
+  const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const rows = [['Word', 'Pinyin', 'Meaning', 'Sentence', 'English', 'Where']];
+  for (const it of items) {
+    rows.push([it.word, it.pinyin, (it.defs || []).join('; '), (it.sentence || '').replace(/\n/g, ' '), it.english, it.where]);
+  }
+  return '﻿' + rows.map((r) => r.map(esc).join(',')).join('\r\n') + '\r\n';
+}
+
+function exportCsv() {
+  const items = [...S.saved].sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0));
+  if (!items.length) return;
+  const blob = new Blob([savedToCsv(items)], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = el('a');
+  a.href = url;
+  a.download = `zimu-saved-words-${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+
+// ================================================================ playback commands
+function seekTo(seconds) {
+  if (!Number.isFinite(seconds)) return;
+  const target = seconds + 0.05; // land inside the cue, not on its edge
+  send({ type: 'seek', seconds: target });
+  S.t = target;
+  renderTime();
+  updateCurrent();
+}
+
+function seekRelative(delta) {
+  if (S.trackId === DOM_TRACK || !S.cues.length) return;
+  const cur = S.cur;
+  let target;
+  if (delta === 0) target = Math.max(cur, 0);
+  else if (delta < 0) target = Math.max(cur - 1, 0);
+  else target = Math.min(cur + 1, S.cues.length - 1);
+  if (cur < 0 && delta > 0) target = 0;
+  seekTo(S.cues[target].start);
+}
+
+function togglePlay() {
+  if (!S.port) return;
+  S.pausedByUs = false;
+  renderPausedNote();
+  if (S.paused) send({ type: 'play' }); else send({ type: 'pause' });
+  S.paused = !S.paused;
+  renderPlayBtn();
+}
+
+function togglePinyin() {
+  S.settings.pinyin = !S.settings.pinyin;
+  applySettings();
+  saveSettings();
+}
+
+// ================================================================ events
+$('tabLines').addEventListener('click', () => { S.tab = 'lines'; render(); renderTranscriptCurrent(true); });
+$('tabSaved').addEventListener('click', () => { S.tab = 'saved'; render(); });
+$('themeBtn').addEventListener('click', () => {
+  S.settings.theme = S.settings.theme === 'dark' ? 'light' : 'dark';
+  applySettings();
+  saveSettings();
+});
+$('reloadBtn').addEventListener('click', () => platform.reloadNetflix(S.tabId).catch(() => {}));
+$('trackSel').addEventListener('change', (e) => {
+  S.trackId = e.target.value;
+  S.trackAuto = false;
+  const t = S.tracks.find((x) => x.id === S.trackId);
+  S.preferredLang = t ? `${t.language}|${t.rawTrackType}|${t.isForcedNarrative}` : null;
+  S.sel = null;
+  if (S.pausedByUs) { send({ type: 'play' }); S.pausedByUs = false; }
+  loadSubtitles();
+});
+$('enSel').addEventListener('change', (e) => {
+  S.settings.english = e.target.value;
+  S.enRevealed = false;
+  saveSettings();
+  renderEnglish();
+});
+$('pinyinBtn').addEventListener('click', togglePinyin);
+$('enBtn').addEventListener('click', () => {
+  if (S.settings.english !== 'blurred') return;
+  S.enRevealed = !S.enRevealed;
+  renderEnglish();
+});
+$('prevBtn').addEventListener('click', () => seekRelative(-1));
+$('replayBtn').addEventListener('click', () => seekRelative(0));
+$('nextBtn').addEventListener('click', () => seekRelative(1));
+$('playBtn').addEventListener('click', togglePlay);
+$('closeBtn').addEventListener('click', closeCard);
+$('saveBtn').addEventListener('click', toggleSave);
+$('exportBtn').addEventListener('click', exportCsv);
+
+const rowsBox = $('rows');
+for (const ev of ['wheel', 'touchmove', 'pointerdown']) rowsBox.addEventListener(ev, noteUserScroll, { passive: true });
+rowsBox.addEventListener('keydown', (e) => { if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End'].includes(e.key)) noteUserScroll(); });
+
+document.addEventListener('keydown', (e) => {
+  if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+  const tag = e.target && e.target.tagName;
+  if (tag === 'SELECT' || tag === 'INPUT' || tag === 'TEXTAREA') return;
+  if (e.key === 'Escape') { if (S.sel) { e.preventDefault(); closeCard(); } return; }
+  if (!connectedView() || S.tab !== 'lines') return;
+  switch (e.key) {
+    case ' ': e.preventDefault(); togglePlay(); break;
+    case 'ArrowLeft': e.preventDefault(); seekRelative(-1); break;
+    case 'ArrowRight': e.preventDefault(); seekRelative(1); break;
+    case 'r': case 'R': e.preventDefault(); seekRelative(0); break;
+    case 'p': case 'P': e.preventDefault(); togglePinyin(); break;
+  }
+});
+
+// ================================================================ start
+platform.onTabsChanged(() => refreshTab());
+await loadStorage();
+render();
+loadDictionary();
+refreshTab();
+
+if (isDemo) {
+  // Demo helpers for previews and visual checks: ?demo&select=电影 opens the card on that word.
+  const p = new URLSearchParams(location.search);
+  if (p.get('tab') === 'saved') { S.tab = 'saved'; render(); }
+  const want = p.get('select');
+  if (want) {
+    const timer = setInterval(() => {
+      const line = currentLine();
+      if (!S.dict || !line) return;
+      const seg = segment(line.text, S.dict).find((s) => s.word && s.text === want);
+      clearInterval(timer);
+      if (seg) {
+        selectWord(seg.start, seg.text, line);
+        if (p.get('paused') !== 'off') { S.pausedByUs = true; renderPausedNote(); }
+      }
+    }, 100);
+  }
+}

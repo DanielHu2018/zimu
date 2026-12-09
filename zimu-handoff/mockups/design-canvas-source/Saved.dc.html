@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Zìmù panel: saved words</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&amp;family=Noto+Serif+SC:wght@400;500;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 400px; height: 900px; box-sizing: border-box; background: {{ t.bg }}; color: {{ t.text }}; font-family: Nunito, system-ui, sans-serif; display: flex; flex-direction: column; overflow: hidden">
+
+  <header style="display: flex; align-items: center; justify-content: space-between; padding: 18px 18px 14px; gap: 12px">
+    <div style="display: flex; align-items: center; gap: 10px">
+      <svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true"><circle cx="10" cy="11" r="6" fill="{{ t.acc }}"></circle><circle cx="30" cy="11" r="6" fill="{{ t.acc }}"></circle><circle cx="10" cy="11" r="3" fill="#FFF3E3"></circle><circle cx="30" cy="11" r="3" fill="#FFF3E3"></circle><ellipse cx="20" cy="23" rx="16" ry="13.5" fill="{{ t.acc }}"></ellipse><path d="M20 10.5v4M15 11.5l1.4 3.2M25 11.5l-1.4 3.2M4.5 21h4M5 25h3.5M35.5 21h-4M35 25h-3.5" stroke="{{ t.stripe }}" stroke-width="2" stroke-linecap="round" fill="none"></path><ellipse cx="20" cy="28" rx="7" ry="5" fill="#FFF3E3"></ellipse><circle cx="14" cy="21.5" r="1.8" fill="{{ t.stripe }}"></circle><circle cx="26" cy="21.5" r="1.8" fill="{{ t.stripe }}"></circle><circle cx="10.5" cy="26" r="2" fill="#F4A98C" opacity="0.7"></circle><circle cx="29.5" cy="26" r="2" fill="#F4A98C" opacity="0.7"></circle><path d="M18.6 25.6h2.8l-1.4 1.5z" fill="{{ t.stripe }}"></path><path d="M17.6 28.4q1.2 1.1 2.4 0q1.2 1.1 2.4 0" stroke="{{ t.stripe }}" stroke-width="1.2" stroke-linecap="round" fill="none"></path></svg>
+      <div style="display: flex; flex-direction: column; gap: 1px">
+        <div style="font-size: 19px; font-weight: 800; line-height: 1.1">Zìmù</div>
+        <div style="font-size: 12px; color: {{ t.dim }}">Netflix · S1 E4</div>
+      </div>
+    </div>
+    <div style="display: flex; background: {{ t.surf }}; border-radius: 999px; padding: 4px; gap: 2px">
+      <button style="font: inherit; border: 0; border-radius: 999px; padding: 6px 14px; font-size: 13px; font-weight: 700; background: transparent; color: {{ t.dim }}">Lines</button>
+      <button style="font: inherit; border: 0; border-radius: 999px; padding: 6px 14px; font-size: 13px; font-weight: 700; background: {{ t.raised }}; color: {{ t.text }}; box-shadow: 0 1px 2px {{ t.shadow }}">Saved 12</button>
+    </div>
+  </header>
+
+  <div style="display: flex; align-items: center; justify-content: space-between; padding: 6px 20px 16px; gap: 8px">
+    <div style="display: flex; flex-direction: column; gap: 2px">
+      <div style="font-size: 22px; font-weight: 800">Saved words</div>
+      <div style="font-size: 12px; font-weight: 600; color: {{ t.dim }}">12 words · newest first</div>
+    </div>
+    <button style="font: inherit; display: flex; align-items: center; gap: 6px; border: 0; background: {{ t.acc }}; color: {{ t.onAcc }}; border-radius: 999px; padding: 0 16px; height: 40px; font-size: 13px; font-weight: 800"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>Export for Anki</button>
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 10px; padding: 0 14px; overflow: hidden">
+    <sc-for list="{{ items }}" as="it" hint-placeholder-count="5">
+      <article style="background: {{ t.surf }}; border-radius: 20px; padding: 14px 16px; display: flex; flex-direction: column; gap: 6px">
+        <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 8px">
+          <div style="display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap">
+            <span style="font-family: 'Noto Serif SC', serif; font-size: 24px; font-weight: 700">{{ it.hz }}</span>
+            <span style="font-size: 14px; font-weight: 700; color: {{ t.accText }}">{{ it.py }}</span>
+            <span style="font-size: 13px; color: {{ t.muted }}">{{ it.def }}</span>
+          </div>
+          <button aria-label="Remove word" style="width: 32px; height: 32px; flex: none; border: 0; background: transparent; color: {{ t.dim }}; border-radius: 50%; display: flex; align-items: center; justify-content: center"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+        </div>
+        <div style="font-family: 'Noto Serif SC', serif; font-size: 15px; color: {{ t.muted }}; line-height: 1.55">{{ it.before }}<span style="color: {{ t.accText }}; background: {{ t.tint }}; padding: 1px 4px; border-radius: 6px; font-weight: 700">{{ it.hz }}</span>{{ it.after }}</div>
+        <div style="display: flex; justify-content: space-between; font-size: 11px; font-weight: 600; color: {{ t.dim }}">
+          <span>{{ it.en }}</span>
+          <span style="flex: none; padding-left: 8px; font-variant-numeric: tabular-nums">{{ it.where }}</span>
+        </div>
+      </article>
+    </sc-for>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"light"},"$preview":{"width":400,"height":900}}'>
+const THEMES = {
+  light: { bg: '#FBF5EA', surf: '#F5EAD8', raised: '#FFFDF8', line: '#EADBC2', text: '#2B211A', muted: '#5A4A3C', dim: '#725F4C', acc: '#E9853A', accText: '#9A4A08', tint: '#FCE3CB', onAcc: '#2B211A', stripe: '#3A2A1E', shadow: 'rgba(120,80,40,0.10)' },
+  dark: { bg: '#1A1613', surf: '#241E19', raised: '#2D2620', line: '#3F352C', text: '#F5ECDF', muted: '#D2C3B0', dim: '#A89886', acc: '#F0A060', accText: '#F2A866', tint: 'rgba(240,160,96,0.16)', onAcc: '#241A12', stripe: '#2A1D14', shadow: 'rgba(0,0,0,0.30)' }
+};
+const ITEMS = [
+  { hz: '电影', py: 'diàn yǐng', def: 'movie; film', before: '我们明天一起去看', after: '吧', en: 'Let’s go see a movie together tomorrow.', where: 'S1 E4 · 12:09' },
+  { hz: '终于', py: 'zhōng yú', def: 'at last; finally', before: '因为我', after: '找到工作了！', en: 'Because I finally found a job!', where: 'S1 E4 · 12:06' },
+  { hz: '请客', py: 'qǐng kè', def: 'to treat (sb to a meal)', before: '好啊，我', after: '。', en: 'Sure, my treat.', where: 'S1 E4 · 12:12' },
+  { hz: '随便', py: 'suí biàn', def: 'as one wishes; casual', before: '', after: '你。', en: 'Whatever you like.', where: 'S1 E4 · 12:19' },
+  { hz: '开心', py: 'kāi xīn', def: 'to feel happy; to rejoice', before: '你今天怎么这么', after: '？', en: 'Why are you so happy today?', where: 'S1 E4 · 12:03' }
+];
+class Component extends DCLogic {
+  renderVals() {
+    return { t: THEMES[this.props.theme] || THEMES.light, items: ITEMS };
+  }
+}
+</script>
+</body>
+</html>

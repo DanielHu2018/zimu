@@ -1,0 +1,18 @@
+{
+  "name": "zimu",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Zìmù: Chrome extension that turns Netflix Chinese subtitles into a clickable side panel for learning Mandarin.",
+  "type": "module",
+  "scripts": {
+    "build:dict": "node scripts/build-dict.mjs",
+    "build:fonts": "node scripts/build-fonts.mjs",
+    "build": "npm run build:dict && npm run build:fonts",
+    "test": "node --test tests/*.test.js"
+  },
+  "devDependencies": {
+    "@fontsource/noto-serif-sc": "^5.3.2",
+    "@fontsource/nunito": "^5.3.1",
+    "cedict-json": "^1.2.0"
+  }
+}
