@@ -2,7 +2,7 @@
 
 A Chrome extension (Manifest V3) for learning languages from Netflix. A side panel shows the current subtitle line; every word is clickable (reading, definitions, dictionary form, character breakdown), clicking pauses the video, and words can be saved and exported for Anki.
 
-**Languages:** Chinese (Mandarin, pinyin), Cantonese (Jyutping), Japanese (furigana), Korean (romanization), Spanish, French, Italian, Portuguese, German. Pick a subtitle track in that language in the panel; the English line comes from Netflix's English track.
+**Languages:** Chinese (Mandarin, pinyin), Cantonese (Jyutping), Japanese (romaji), Korean (romanization), Spanish, French, Italian, Portuguese, German. Pick a subtitle track in that language in the panel; the English line comes from Netflix's English track.
 
 The design and build spec live in `zimu-handoff/` (`SPEC.md`, `DESIGN.md`, `mockups/`).
 
@@ -26,7 +26,7 @@ Turn on **Show on video** in the panel (under the pickers) to put the clickable 
 | Pack | Data | Words split by | Reading |
 |---|---|---|---|
 | `yue` | CC-Canto + CC-CEDICT Cantonese readings, Noto Serif HK | longest dictionary match | Jyutping in context (to-jyutping) |
-| `ja` | JMdict, KANJIDIC2, kuromoji IPADIC, Noto Serif JP | kuromoji, verbs regrouped with endings | furigana |
+| `ja` | JMdict, KANJIDIC2, kuromoji IPADIC, Noto Serif JP | kuromoji, verbs regrouped with endings | romaji (Hepburn, from the spoken form) |
 | `ko` | Wiktionary (kaikki.org) + conjugation tables, Noto Serif KR | spaces; particles and endings stripped to the lemma | Revised Romanization |
 | `es` `fr` `it` `pt` `de` | Wiktionary (kaikki.org), inflected forms → lemma | letters; elisions (l'homme) split | – |
 
