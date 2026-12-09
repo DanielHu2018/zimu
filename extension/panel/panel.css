@@ -224,6 +224,8 @@ button { cursor: pointer; }
 .rows { overflow-y: auto; display: flex; flex-direction: column; gap: 2px; padding: 0 10px 10px; }
 .row { display: grid; grid-template-columns: 42px minmax(0, 1fr); gap: 8px; align-items: baseline; text-align: left; border: 0; border-radius: 14px; padding: 8px 10px; background: transparent; color: var(--dim); }
 .row[aria-current="true"] { background: var(--tint); color: var(--text); }
+/* Long transcripts: rows off screen skip layout, so showing the Lines tab stays quick. */
+.rows .row { content-visibility: auto; contain-intrinsic-size: auto 56px; }
 .row, .row-time, .row-en, .rw-py { transition: background-color 0.25s ease, color 0.25s ease; }
 .row-time { font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .row[aria-current="true"] .row-time { color: var(--acc-text); }

@@ -617,7 +617,21 @@ function render() {
   renderTime();
   renderCard();
   renderSavedCount();
-  renderSaved();
+  if (S.tab === 'saved') renderSaved(); // the list is only rebuilt where it's seen
+}
+
+// Switching tabs: show the new view at once and ease it in; slower work (scrolling the
+// transcript to the current line) waits a frame so the switch itself feels instant.
+function switchTab(tab) {
+  if (S.tab === tab) return;
+  S.tab = tab;
+  render();
+  const view = $({ lines: 'viewWatch', saved: 'viewSaved', progress: 'viewProgress' }[tab]);
+  for (const c of view.children) {
+    if (!c.hidden) motion(c, [{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], 160);
+  }
+  if (tab === 'lines') requestAnimationFrame(() => renderTranscriptCurrent(true));
+  if (tab === 'saved') renderReview();
 }
 
 // Overlay: keep the subtitle on one line by shrinking its font until it fits the width.
@@ -1122,11 +1136,19 @@ function renderTranscriptCurrent(instant = false) {
   if (Date.now() - S.userScrollAt > AUTOSCROLL_PAUSE_MS) scrollRowIntoView(row, instant);
 }
 
-function scrollRowIntoView(row, instant) {
+function scrollRowIntoView(row, instant, pass = 0) {
   const box = $('rows');
-  const top = row.offsetTop - box.offsetTop;
-  const target = Math.max(0, top - box.clientHeight / 3);
+  // Measured from where the row really is: rows off screen skip layout (content-visibility),
+  // so their heights are estimates until they're drawn.
+  const target = Math.max(0, box.scrollTop + row.getBoundingClientRect().top - box.getBoundingClientRect().top - box.clientHeight / 3);
   box.scrollTo({ top: target, behavior: instant ? 'auto' : 'smooth' });
+  // After a jump the rows around the target get drawn at their real size; correct once more.
+  if (instant && pass < 2) {
+    requestAnimationFrame(() => {
+      const off = row.getBoundingClientRect().top - box.getBoundingClientRect().top - box.clientHeight / 3;
+      if (Math.abs(off) > 4 && box.scrollTop + off >= 0) scrollRowIntoView(row, true, pass + 1);
+    });
+  }
 }
 
 function noteUserScroll() {
@@ -2176,9 +2198,9 @@ function togglePinyin() {
 }
 
 // ================================================================ events
-$('tabLines').addEventListener('click', () => { S.tab = 'lines'; render(); renderTranscriptCurrent(true); });
-$('tabSaved').addEventListener('click', () => { S.tab = 'saved'; render(); renderReview(); });
-$('tabProgress').addEventListener('click', () => { S.tab = 'progress'; render(); });
+$('tabLines').addEventListener('click', () => switchTab('lines'));
+$('tabSaved').addEventListener('click', () => switchTab('saved'));
+$('tabProgress').addEventListener('click', () => switchTab('progress'));
 for (const ev of ['pointerover', 'focusin']) $('pChart').addEventListener(ev, (e) => showChartTip(e.target.closest && e.target.closest('.chart-col')));
 for (const ev of ['pointerleave', 'focusout']) $('pChart').addEventListener(ev, () => showChartTip(null));
 $('reviewBtn').addEventListener('click', startReview);
